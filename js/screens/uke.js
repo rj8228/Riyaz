@@ -8,6 +8,8 @@ import * as store from '../core/store.js';
 import { UKE_CHORDS, PATTERNS, UKE_STAGES, ukeNotes } from '../data/ukulele.js';
 import { songBars, renderSheet } from './song.js';
 import { transposeChord } from '../core/theory.js';
+import * as game from '../core/game.js';
+import { sfx } from '../core/fx.js';
 
 const COUNTS = ['1', '&', '2', '&', '3', '&', '4', '&'];
 
@@ -112,6 +114,8 @@ export function strumAlong(box, { chords = ['C'], pattern = PATTERNS[0], bpm = 7
     function finish() {
       cleanup();
       const acc = total ? good / total : 0;
+      game.award(5 + Math.round(acc * 20), 'strumming');
+      if (acc >= 0.85) sfx('great');
       fb.textContent = `${good} of ${total} strums in time${extra > 2 ? `, ${extra} extra` : ''}.`;
       fb.className = 'feedback ' + (acc > 0.7 ? 'good' : 'hint');
       clear(actions);

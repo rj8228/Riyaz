@@ -5,6 +5,7 @@ import * as mic from '../core/mic.js';
 import * as audio from '../core/audio.js';
 import * as store from '../core/store.js';
 import { midiToName, mod12, SARGAM, PRETTY, freqToMidi } from '../core/theory.js';
+import * as game from '../core/game.js';
 
 const range = () => {
   const v = store.get().voice;
@@ -246,7 +247,7 @@ export function render(view) {
     TABS.forEach(([id, n]) => pills.appendChild(h('button.pill' + (id === tab ? '.on' : ''), { type: 'button', onclick: () => ((tab = id), draw()) }, n)));
     clear(stage);
     const t = TABS.find((x) => x[0] === tab);
-    const start = h('button.btn.primary', { type: 'button', onclick: async () => { start.remove(); await t[2](stage); if (my === token) stage.appendChild(h('button.btn', { type: 'button', onclick: draw }, 'Again')); } }, 'Start');
+    const start = h('button.btn.primary', { type: 'button', onclick: async () => { start.remove(); const r = await t[2](stage); if (my === token && r) game.award(5 + Math.round((r.accuracy || 0) * 20), 'voice'); if (my === token) stage.appendChild(h('button.btn', { type: 'button', onclick: draw }, 'Again')); } }, 'Start');
     stage.append(h('h2', t[1]), h('p.muted', t[3]), start);
   };
   draw();

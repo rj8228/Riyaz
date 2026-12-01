@@ -4,6 +4,8 @@ import { lessonById, nextLesson, allLessons } from '../data/lessons.js';
 import * as store from '../core/store.js';
 import { run } from './exercises.js';
 import { parseChord } from '../core/theory.js';
+import * as game from '../core/game.js';
+import { confetti, sfx } from '../core/fx.js';
 
 /** Runs a lesson inside `root`. Resolves with average accuracy. Used by the session too. */
 export async function runLesson(root, lesson, { compact = false, onExit = null } = {}) {
@@ -31,6 +33,9 @@ export async function runLesson(root, lesson, { compact = false, onExit = null }
   [...prog.children].forEach((s) => (s.className = 'done'));
   const acc = total / steps.length;
   store.update((s) => (s.lessonsDone[lesson.id] = { at: store.today(), accuracy: Math.round(acc * 100) }));
+  const stars = game.setStars(lesson.id, acc);
+  game.award(20 + stars * 10, `${'★'.repeat(stars)} lesson`);
+  if (stars === 3) (confetti(80), sfx('great'));
   if (lesson.chord) store.addReview('chord:' + lesson.chord, `${lesson.chord} chord`);
   else store.addReview('lesson:' + lesson.id, lesson.title);
   return acc;
@@ -50,6 +55,7 @@ export async function render(view, [id]) {
     h('div.card.hero', { style: { alignItems: 'flex-start' } },
       h('div.eyebrow', 'Lesson complete'),
       h('h1', lesson.title),
+      h('div.stars', { style: { fontSize: '32px' } }, [1, 2, 3].map((i) => h('span' + (i <= game.starsFor(acc) ? '' : '.off'), '★'))),
       h('p.lead', `Accuracy ${Math.round(acc * 100)}%. It's added to your reviews so it comes back in a few days.`),
       h('div.row', next ? h('a.btn.primary', { href: `#/lesson/${next.id}` }, `Next: ${next.title}`) : null, h('a.btn', { href: '#/path' }, 'Back to the path'))
     )

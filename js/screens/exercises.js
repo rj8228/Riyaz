@@ -4,6 +4,8 @@ import * as input from '../core/input.js';
 import * as audio from '../core/audio.js';
 import { h, keyboard, feedback, sleep } from '../core/ui.js';
 import { parseChord, voiceChord, bassNote, mod12, PRETTY, midiToName, detectChord } from '../core/theory.js';
+import * as game from '../core/game.js';
+import { sfx, pop } from '../core/fx.js';
 
 function shell(box, prompt) {
   const fb = h('div.feedback');
@@ -94,10 +96,13 @@ export function seq(box, step, { showTargets = true } = {}) {
         show();
         if (i >= notes.length) {
           feedback(fb, wrong === 0 ? 'Perfect!' : `Done, with ${wrong} slip${wrong > 1 ? 's' : ''}.`, 'good');
+          sfx(wrong === 0 ? 'great' : 'good');
+          if (wrong === 0) pop('Perfect!', { cls: 'combo' });
           setTimeout(() => (cleanup(), resolve({ accuracy: notes.length / (notes.length + wrong) })), 700);
         } else feedback(fb, '', '');
       } else {
         wrong++;
+        game.recordNote(mod12(notes[i]), false);
         kb.flash(m, 'miss');
         feedback(fb, `That was ${PRETTY[mod12(m)]}, the next note is ${PRETTY[mod12(notes[i])]}.`, 'bad');
       }
@@ -128,7 +133,9 @@ export function chord(box, step) {
         const r = await input.waitFor(notes);
         if (!alive) return;
         tries++;
+        game.recordChord(step.chord, r.ok);
         if (r.ok) {
+          sfx('good');
           feedback(fb, `Yes! That's ${c.long}.`, 'good');
           await sleep(800);
           if (!alive) return;
@@ -205,6 +212,8 @@ export function changes(box, step) {
     const finish = () => {
       cleanup();
       const good = results.filter((r) => r && r.ok && Math.abs(r.off) < 0.2).length;
+      for (let b = 1; b < bars; b++) game.recordChange(chords[(b - 1) % chords.length], chords[b % chords.length], !!(results[b] && results[b].ok && Math.abs(results[b].off) < 0.2));
+      if (good >= bars * 0.9) sfx('great');
       feedback(fb, `${good} of ${bars} changes on time.`, good >= bars * 0.7 ? 'good' : 'hint');
       clear(actions);
       actions.append(

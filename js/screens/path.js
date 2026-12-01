@@ -1,6 +1,7 @@
 import { h } from '../core/ui.js';
 import { UNITS, nextLesson } from '../data/lessons.js';
 import * as store from '../core/store.js';
+import * as game from '../core/game.js';
 
 export function render(view) {
   const done = store.get().lessonsDone;
@@ -15,7 +16,7 @@ export function render(view) {
           h('a.item' + (l.id === next.id ? '.sel' : ''), { href: `#/lesson/${l.id}` },
             h('b', l.title),
             h('span.small.muted', l.idea.split('. ')[0] + '.'),
-            h('span.small', done[l.id] ? `Done · ${done[l.id].accuracy}%` : l.id === next.id ? 'Up next' : ''),
+            done[l.id] ? h('span.stars', [1, 2, 3].map((i) => h('span' + (i <= (store.get().stars?.[l.id] || 1) ? '' : '.off'), '★'))) : h('span.small', l.id === next.id ? 'Up next' : ''),
             h('span.btn.sm' + (l.id === next.id ? '.primary' : ''), done[l.id] ? 'Again' : 'Start')
           )
         ))

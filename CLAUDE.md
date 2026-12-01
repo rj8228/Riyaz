@@ -20,11 +20,16 @@ Riyaz (Hindi/Urdu for daily music practice) is an app for teaching yourself pian
 
 ## Code map
 - `index.html`, `css/app.css`: shell and styles (dark practice-room look, saffron accent, Space Grotesk + Inter).
-- `js/main.js`: hash router (`#/`, `#/session`, `#/path`, `#/lesson/:id`, `#/clock`, `#/play`, `#/songs`, `#/song/:id`, `#/voice`, `#/uke`, `#/mix`, `#/settings`), nav per instrument, device status.
-- `js/core/`: `theory.js` (Z12 notes, chords, scales, Camelot), `audio.js` (Web Audio synth, uke pluck, BeatClock), `input.js` (Web MIDI, QWERTY, on-screen, `waitFor`), `mic.js` (YIN pitch, onset detection), `store.js` (localStorage, streak, Leitner reviews), `ui.js` (DOM helper `h`, keyboard, clock, uke diagram, pitch trace), `sheet.js` (ChordPro / chords-over-lyrics, LRCLIB), `spotify.js` (PKCE), `analysis.js` (BPM, key via Krumhansl).
+- `js/main.js`: hash router (`#/`, `#/session`, `#/path`, `#/lesson/:id`, `#/clock`, `#/play`, `#/songs`, `#/song/:id`, `#/games`, `#/games/:id`, `#/jam`, `#/voice`, `#/uke`, `#/mix`, `#/settings`), nav per instrument, level chip, device status.
+- `js/core/`: `theory.js` (Z12 notes, chords, scales, Camelot), `audio.js` (Web Audio synth, uke pluck, BeatClock), `input.js` (Web MIDI, QWERTY, on-screen, `waitFor`), `mic.js` (YIN pitch, onset detection), `store.js` (localStorage, streak, Leitner reviews), `ui.js` (DOM helper `h`, keyboard, clock, uke diagram, pitch trace), `sheet.js` (ChordPro / chords-over-lyrics, LRCLIB), `spotify.js` (PKCE), `analysis.js` (BPM, key via Krumhansl), `game.js` (XP, levels, daily goal, stars, badges, high scores, weak-spot stats), `fx.js` (confetti, pops, reward sounds), `band.js` (synth drums/bass/pad backing band with grooves: pop, ballad, funk, Bollywood 6/8).
 - `js/data/`: `lessons.js` (units 1–3, warmups), `songs.js` (built-in songs and the test-song templates), `ukulele.js` (shapes, strum patterns, ladder).
 - `js/screens/`: one module per screen; `exercises.js` holds the shared step runners (hear, find, seq, chord, changes, ear).
 - Each screen exports `render(view, params)` and returns a cleanup function.
+
+## Fun & fast-learning layer (v1.1)
+- Games (`screens/games.js`): Note Rain (falling notes, combos, lives, speeds up every 10 in a row), Chord Rush (60 s, pool = learned chords), Echo (Simon-style, keys go dark from 5 notes), Ear Duel (intervals + major/minor, streaks), Clock Spin (name the triad shape).
+- Jam (`screens/jam.js`): band loops a progression, scale keys glow gold and chord tones teal, rotating challenges every 4 bars.
+- Flow tempo in Play & Sing (+4 BPM after ≥90%, −4 under 60%), band backing for 4/4 songs, smart loop in Instrumental (loops the 6-note window with most slips), weak spots (missed chords and chord changes) drilled in the daily session's review step.
 
 ## Vision notes (from Project 4)
 - The 12 notes form a cyclic group (Z12): transposition is rotation. This links Riyaz to Galois (Raj's cube/group-theory app) and to a planned DJ app that would share a music-theory core.

@@ -9,6 +9,9 @@ import * as spotify from '../core/spotify.js';
 import * as sheetLib from '../core/sheet.js';
 import { BUILT_IN, parseMelody } from '../data/songs.js';
 import { parseChord, voiceChord, bassNote, mod12, PRETTY, transposeChord, pc, scalePcs } from '../core/theory.js';
+import { Band } from '../core/band.js';
+import * as game from '../core/game.js';
+import { confetti, sfx, pop } from '../core/fx.js';
 
 export const localFiles = new Map(); // id → { name, file, url, analysis }
 
@@ -200,6 +203,9 @@ function singMode(body, song) {
   let transpose = 0;
   let bpm = Math.min(song.bpm || 80, 90);
   let backing = true;
+  let bandOn = (song.timeSig || 4) === 4;
+  let flow = true;
+  let band = null;
   let clockB = null,
     offs = [],
     sheetView = null,
@@ -281,7 +287,7 @@ function singMode(body, song) {
           sheetView.highlight(barN);
           kb.target(voiceChord(c));
           judged++;
-          if (backing && stage >= 3) audio.play(voiceChord(c).map((m) => m - 12), { when: at, dur: per * clockB.spb * 0.9, velocity: 40 });
+          if (!bandOn && backing && stage >= 3) audio.play(voiceChord(c).map((m) => m - 12), { when: at, dur: per * clockB.spb * 0.9, velocity: 40 });
         }
         if (b % per === per - 1 && list[barN + 1]) kb.target(voiceChord(list[barN + 1]), { cls: 'target2' });
       },
@@ -305,19 +311,40 @@ function singMode(body, song) {
         }
       })
     );
+    clockB.clickOn = !bandOn;
     clockB.start(per);
+    if (bandOn) {
+      band = new Band({ bpm, chords: list, groove: bpm < 80 ? 'ballad' : 'pop', pad: stage >= 3, bass: true, drums: true });
+      band.start(1);
+    }
   }
   function finish(acc) {
     stop();
     const pct = Math.round(acc * 100);
-    fb.textContent = `Done: ${pct}% of chord changes on time.${pct >= 80 && stage < 5 ? ' Ready for the next stage.' : ''}`;
+    let flowMsg = '';
+    if (flow && stage > 0) {
+      if (pct >= 90) (bpm = Math.min(160, bpm + 4)), (flowMsg = ` Flow: tempo up to ${bpm} BPM.`);
+      else if (pct < 60) (bpm = Math.max(40, bpm - 4)), (flowMsg = ` Flow: easing to ${bpm} BPM.`);
+      bpmLbl.textContent = `${bpm} BPM`;
+    }
+    fb.textContent = `Done: ${pct}% of chord changes on time.${pct >= 80 && stage < 5 ? ' Ready for the next stage.' : ''}${flowMsg}`;
     fb.className = 'feedback good';
-    if (pct >= 80 && stage >= (prog.stage || 0)) store.update((s) => (s.songProgress[song.id] = { ...(s.songProgress[song.id] || {}), stage: Math.min(5, stage + 1) }));
+    game.award(8 + Math.round(acc * 12), 'song run');
+    if (pct >= 80 && stage >= (prog.stage || 0) && stage < 5) {
+      store.update((s) => (s.songProgress[song.id] = { ...(s.songProgress[song.id] || {}), stage: Math.min(5, stage + 1) }));
+      prog.stage = stage + 1;
+      confetti(90);
+      sfx('great');
+      game.award(40, `stage ${stage + 2} unlocked`);
+      drawStages();
+    }
   }
   function stop() {
     waitActive = false;
     clockB?.stop();
     clockB = null;
+    band?.stop();
+    band = null;
     offs.forEach((f) => f());
     offs = [];
     startBtn.textContent = 'Start';
@@ -369,7 +396,8 @@ function singMode(body, song) {
       h('button.btn.sm', { type: 'button', onclick: () => ((bpm = Math.max(40, bpm - 5)), drawSheet()) }, 'Slower'),
       bpmLbl,
       h('button.btn.sm', { type: 'button', onclick: () => ((bpm = Math.min(160, bpm + 5)), drawSheet()) }, 'Faster'),
-      h('label.small.muted', { style: { display: 'flex', gap: '6px', alignItems: 'center' } }, h('input', { type: 'checkbox', checked: true, onchange: (e) => (backing = e.target.checked) }), 'Soft backing chords (stage 4+)'),
+      h('label.small.muted', { style: { display: 'flex', gap: '6px', alignItems: 'center' } }, h('input', { type: 'checkbox', checked: bandOn, disabled: (song.timeSig || 4) !== 4, onchange: (e) => (bandOn = e.target.checked) }), 'Band (drums + bass; chords from stage 4)'),
+      h('label.small.muted', { style: { display: 'flex', gap: '6px', alignItems: 'center' } }, h('input', { type: 'checkbox', checked: true, onchange: (e) => (flow = e.target.checked) }), 'Flow tempo (speeds up as you nail it)'),
       song.spotifyUri ? h('button.btn.sm', { type: 'button', onclick: () => spotify.playTrack(song.spotifyUri).then(() => toast('Playing on Spotify')).catch((e) => toast(e.message, 'bad')) }, 'Play original on Spotify') : null
     ),
     fb,
@@ -419,14 +447,17 @@ function instrMode(body, song) {
   const chordLbl = h('div.big-note', '–');
   const progress = h('div.meter', h('i', { style: { width: '0%' } }));
   const startBtn = h('button.btn.primary', { type: 'button', onclick: () => run() }, 'Start');
+  const loopBox = h('div.row');
+  let missAt = [];
   const drawLevels = () => {
     clear(lvlBar);
     LEVELS.forEach((l, i) => lvlBar.appendChild(h('button.pill' + (i === level ? '.on' : ''), { type: 'button', onclick: () => ((level = i), (running = false), drawLevels()) }, `Level ${i + 1} · ${l.name}`)));
     desc.textContent = LEVELS[level].desc;
   };
   let running = false;
-  async function run() {
+  async function run(from = 0, to = events.length, reps = 1) {
     audio.audioCtx();
+    clear(loopBox);
     if (level === 3) {
       // listen: melody + broken chords
       const spb = 60 / (song.bpm || 90);
@@ -443,7 +474,9 @@ function instrMode(body, song) {
     running = true;
     startBtn.textContent = 'Restart';
     let wrong = 0;
-    for (let i = 0; i < events.length && running && alive; i++) {
+    if (from === 0 && to === events.length) missAt = new Array(events.length).fill(0);
+    for (let rep = 0; rep < reps && running && alive; rep++)
+    for (let i = from; i < to && running && alive; i++) {
       const e = events[i];
       const lh = level >= 1 && e.change ? (level === 1 ? [bassNote(e.chord)] : voiceChord(e.chord, 48)) : [];
       kb.target([e.midi, ...lh]);
@@ -460,12 +493,15 @@ function instrMode(body, song) {
           else if (m < 60 && needLH.has(mod12(m))) gotLH.add(mod12(m));
           else {
             wrong++;
+            missAt[i] = (missAt[i] || 0) + 1;
+            game.recordNote(mod12(needRH), false);
             kb.flash(m, 'miss');
             fb.textContent = `Next: ${PRETTY[mod12(needRH)]}${lh.length ? ` with ${e.chord} in the left hand` : ''}`;
             fb.className = 'feedback bad';
           }
           if (gotRH && gotLH.size >= needLH.size) {
             off();
+            clearInterval(stopper);
             fb.textContent = '';
             res();
           }
@@ -475,9 +511,23 @@ function instrMode(body, song) {
     }
     if (running && alive) {
       progress.firstChild.style.width = '100%';
-      const acc = Math.round((events.length / (events.length + wrong)) * 100);
-      fb.textContent = `Finished level ${level + 1}: ${acc}% accuracy.${acc >= 85 && level < 3 ? ' Try the next level.' : ''}`;
+      const n = (to - from) * reps;
+      const acc = Math.round((n / (n + wrong)) * 100);
+      const isLoop = !(from === 0 && to === events.length);
+      fb.textContent = isLoop ? `Smart loop done: ${acc}% clean.${acc >= 90 ? ' Now try the whole piece again.' : ''}` : `Finished level ${level + 1}: ${acc}% accuracy.${acc >= 85 && level < 3 ? ' Try the next level.' : ''}`;
       fb.className = 'feedback good';
+      game.award(isLoop ? 8 : 10 + level * 8 + Math.round(acc / 10), isLoop ? 'smart loop' : `level ${level + 1}`);
+      if (acc >= 95) (confetti(70), sfx('great'));
+      // smart loop: find the 6-note window with the most misses
+      if (!isLoop && missAt.some((x) => x > 0)) {
+        let bestI = 0, bestM = -1;
+        for (let i = 0; i < events.length; i++) {
+          const m = missAt.slice(i, i + 6).reduce((a, b) => a + b, 0);
+          if (m > bestM) (bestM = m), (bestI = i);
+        }
+        const a = Math.max(0, bestI - 1), b = Math.min(events.length, bestI + 6);
+        loopBox.append(h('button.btn', { type: 'button', onclick: () => run(a, b, 3) }, `Smart loop: notes ${a + 1}–${b} ×3`), h('span.small.muted', `${bestM} slip${bestM === 1 ? '' : 's'} happened there`));
+      }
       store.update((s) => (s.songProgress[song.id] = { ...(s.songProgress[song.id] || {}), level: Math.max(level, s.songProgress[song.id]?.level || 0) }));
     }
     running = false;
@@ -489,6 +539,7 @@ function instrMode(body, song) {
     h('div.row', startBtn, h('button.btn', { type: 'button', onclick: () => audio.playSequence(melody, song.bpm || 90) }, 'Hear the melody'), h('div', { style: { flex: 1 } }), h('div.small.muted', 'Chord now'), chordLbl),
     progress,
     fb,
+    loopBox,
     kb.el
   );
   return () => {

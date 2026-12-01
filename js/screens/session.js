@@ -5,6 +5,8 @@ import { todaysPlan } from './plan.js';
 import { run } from './exercises.js';
 import { runLesson } from './lesson.js';
 import { lessonById } from '../data/lessons.js';
+import * as game from '../core/game.js';
+import { confetti, sfx } from '../core/fx.js';
 
 export async function render(view) {
   const plan = todaysPlan();
@@ -39,6 +41,9 @@ export async function render(view) {
   const minutes = Math.max(1, Math.round((Date.now() - t0) / 60000));
   const acc = Math.round((results.reduce((a, b) => a + b, 0) / results.length) * 100);
   store.logSession(minutes, plan.steps.length, acc);
+  confetti(120);
+  sfx('level');
+  game.award(40 + Math.round(acc / 5), 'riyaz done');
   clear(stage);
   stage.appendChild(
     h('section.card.hero', { style: { alignItems: 'flex-start' } },
@@ -69,10 +74,24 @@ async function runStep(stage, step) {
     case 'ear':
       stage.append(head, card);
       return run(card, { type: 'ear', length: 3 });
-    case 'review':
+    case 'review': {
       stage.append(head, card);
+      const weak = game.weakSpots(2);
+      if (weak.length) {
+        let tot = 0;
+        for (const w of weak) {
+          card.innerHTML = '';
+          card.appendChild(h('div.eyebrow', `Weak spot: ${w.key.replace('>', ' → ')} (${Math.round(w.rate * 100)}% missed)`));
+          const r = w.kind === 'chord' ? await run(card, { type: 'chord', chord: w.key, prompt: `This one trips you up. Play ${w.key}, slowly and cleanly.` }) : await run(card, { type: 'changes', chords: w.key.split('>'), bpm: 56, bars: 6, prompt: `Drill the change ${w.key.replace('>', ' → ')}: look at the next chord before you move.` });
+          tot += r.accuracy;
+        }
+        card.innerHTML = '';
+        if (step.due.length) tot += (await reviewItems(card, step.due)).accuracy;
+        return { accuracy: tot / (weak.length + (step.due.length ? 1 : 0)) };
+      }
       if (!step.due.length) return run(card, { type: 'ear', length: 4, prompt: 'Nothing due today. Bonus: a 4-note phrase by ear.' });
       return reviewItems(card, step.due);
+    }
     default: {
       // ukulele and voice steps live in their own modules
       const mod = step.kind.startsWith('uke') ? await import('./uke.js') : await import('./voice.js');

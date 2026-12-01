@@ -3,6 +3,7 @@ import * as store from '../core/store.js';
 import { UNITS, nextLesson } from '../data/lessons.js';
 import { todaysPlan, unlockedSongs } from './plan.js';
 import { parseChord } from '../core/theory.js';
+import * as game from '../core/game.js';
 
 export function render(view) {
   const s = store.get();
@@ -31,10 +32,55 @@ export function render(view) {
       h('ol.steps', plan.steps.map((st, i) => h('li' + (i === 1 && !doneToday ? '.now' : doneToday ? '.done' : ''), h('span.t', `${i + 1} · ${st.mins} min`), h('b', st.name), h('span.small.muted', st.desc))))
     ),
     h('div.grid',
-      pathCard(done, lesson),
+      levelCard(),
+      playCard(),
+      pathCard(done, lesson)
+    ),
+    h('div.grid',
       clockCard(lesson),
-      songsCard()
+      songsCard(),
+      badgesCard()
     )
+  );
+}
+
+function levelCard() {
+  const L = game.levelInfo();
+  const today = game.xpToday();
+  const goal = Math.min(1, today / game.DAILY_GOAL);
+  return h('section.card',
+    h('div.row', { style: { flexWrap: 'nowrap', gap: '18px' } },
+      h('span.ring.big', { style: { '--p': goal } }, h('span', h('b', `${Math.round(goal * 100)}%`), h('small.small.muted', { style: { fontSize: '11px', fontFamily: 'Inter' } }, 'daily goal'))),
+      h('div', { style: { display: 'flex', flexDirection: 'column', gap: '6px', minWidth: 0, flex: 1 } },
+        h('div.eyebrow', `Level ${L.lvl}`),
+        h('h3', L.title),
+        h('div.xpbar', h('i', { style: { width: (L.into / L.need) * 100 + '%' } })),
+        h('div.small.muted', `${L.into} / ${L.need} XP to level ${L.lvl + 1} · today ${today} of ${game.DAILY_GOAL} XP`)
+      )
+    ),
+    h('p.small.muted', 'XP comes from lessons (more for ★★★), the daily riyaz, games, jams, singing and strumming.')
+  );
+}
+function playCard() {
+  const weak = game.weakSpots(3);
+  const highs = store.get().highs || {};
+  return h('section.card',
+    h('div.row.between', h('h3', 'Quick play'), h('a.small', { href: '#/games' }, 'All games')),
+    h('div.list',
+      h('a.sub.row.between', { href: '#/games/rain', style: { color: 'var(--text)', padding: '12px', flexWrap: 'nowrap' } }, h('span', { style: { whiteSpace: 'nowrap' } }, 'Note Rain'), h('span.small.muted', highs.rain ? `best ${highs.rain}` : 'catch falling notes')),
+      h('a.sub.row.between', { href: '#/games/rush', style: { color: 'var(--text)', padding: '12px', flexWrap: 'nowrap' } }, h('span', { style: { whiteSpace: 'nowrap' } }, 'Chord Rush'), h('span.small.muted', highs.rush ? `best ${highs.rush}` : '60-second chord sprint')),
+      h('a.sub.row.between', { href: '#/jam', style: { color: 'var(--text)', padding: '12px', flexWrap: 'nowrap' } }, h('span', { style: { whiteSpace: 'nowrap' } }, 'Jam with the band'), h('span.small.muted', 'nothing sounds wrong'))
+    ),
+    weak.length ? h('div', h('div.small.muted', { style: { marginBottom: '6px' } }, 'Your weak spots (today\'s review drills them)'), h('div.weak', weak.map((w) => h('span.chip.gold', `${w.key.replace('>', ' → ')} · ${Math.round(w.rate * 100)}% missed`)))) : null
+  );
+}
+function badgesCard() {
+  const got = store.get().badges || {};
+  const n = Object.keys(got).length;
+  return h('section.card',
+    h('div.row.between', h('h3', 'Badges'), h('span.small.muted', `${n} of ${game.BADGES.length}`)),
+    h('div.badges', [...game.BADGES].sort((a, b) => !!got[b.id] - !!got[a.id]).slice(0, 9).map((b) => h('div.badge' + (got[b.id] ? '.got' : ''), { title: b.desc }, h('i'), b.name))),
+    h('div.small.muted', 'Hover a badge to see how to earn it.')
   );
 }
 

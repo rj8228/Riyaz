@@ -5,6 +5,7 @@ import * as store from './core/store.js';
 import * as mic from './core/mic.js';
 import * as spotify from './core/spotify.js';
 import { h, clear } from './core/ui.js';
+import * as game from './core/game.js';
 
 const ROUTES = {
   '': () => import('./screens/today.js'),
@@ -19,6 +20,8 @@ const ROUTES = {
   uke: () => import('./screens/uke.js'),
   mix: () => import('./screens/mix.js'),
   settings: () => import('./screens/settings.js'),
+  games: () => import('./screens/games.js'),
+  jam: () => import('./screens/jam.js'),
 };
 
 const NAV = {
@@ -27,6 +30,8 @@ const NAV = {
     ['path', 'Path & lessons'],
     ['clock', 'Theory clock'],
     ['songs', 'Songs'],
+    ['games', 'Games'],
+    ['jam', 'Jam'],
     ['play', 'Free play'],
     '-',
     ['voice', 'Voice training'],
@@ -37,6 +42,7 @@ const NAV = {
     ['', 'Today'],
     ['uke', 'Strum & sing'],
     ['songs', 'Songs'],
+    ['games', 'Games'],
     ['clock', 'Theory clock'],
     '-',
     ['voice', 'Voice training'],
@@ -47,6 +53,7 @@ const NAV = {
     ['', 'Today'],
     ['voice', 'Voice training'],
     ['songs', 'Songs'],
+    ['games', 'Games'],
     ['clock', 'Theory clock'],
     '-',
     ['mix', 'Mix lab'],
@@ -58,7 +65,19 @@ const view = document.getElementById('view');
 let cleanup = null;
 let renderSeq = 0;
 
+function drawLevel() {
+  const el = document.getElementById('lvl');
+  const L = game.levelInfo();
+  const goal = Math.min(1, game.xpToday() / game.DAILY_GOAL);
+  clear(el).append(
+    h('span.ring', { style: { '--p': goal } }, h('span', String(L.lvl))),
+    h('span.lvl-txt', h('b', L.title), h('span', `${L.into} / ${L.need} XP`))
+  );
+  el.title = `Level ${L.lvl} · today ${game.xpToday()} of ${game.DAILY_GOAL} XP`;
+}
+
 function drawNav() {
+  drawLevel();
   const inst = store.get().instrument;
   document.querySelectorAll('.inst button').forEach((b) => b.classList.toggle('on', b.dataset.inst === inst));
   const links = clear(document.querySelector('.links'));
@@ -111,6 +130,7 @@ async function boot() {
   input.setEcho(s.settings.echo);
   input.initQwerty();
   input.on('status', deviceStatus);
+  store.subscribe(() => drawLevel());
   input.initMidi().then(deviceStatus);
   setInterval(deviceStatus, 2000);
   document.querySelectorAll('.inst button').forEach((b) =>
