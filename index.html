@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Riyaz: learn piano</title>
+    <link rel="stylesheet" href="styles/main.css">
+</head>
+<body>
+    <!-- Header -->
+    <header class="app-header">
+        <div class="header-content">
+            <h1 class="app-title">🎹 Riyaz</h1>
+
+            <div class="header-controls">
+                <!-- Mode Selector -->
+                <div class="control-group">
+                    <label class="control-label">Mode:</label>
+                    <select id="modeSelect" class="control-select">
+                        <option value="free-play">🎮 Free Play</option>
+                        <option value="guided-lessons">🎼 Guided Lessons</option>
+                        <option value="chord-practice">🎵 Chord Practice</option>
+                        <option value="theory-study">🎓 Theory Study</option>
+                    </select>
+                </div>
+
+                <!-- Hand Selector -->
+                <div class="control-group">
+                    <label class="control-label">Hands:</label>
+                    <select id="handSelect" class="control-select">
+                        <option value="left">👈 Left Hand</option>
+                        <option value="right">👉 Right Hand</option>
+                        <option value="both" selected>🤝 Both Hands</option>
+                    </select>
+                </div>
+
+                <!-- Warmup Controls -->
+                <div class="control-group">
+                    <label class="control-label">Warmup:</label>
+                    <div class="warmup-controls">
+                        <label class="toggle-switch warmup-toggle">
+                            <input type="checkbox" id="warmupModeToggle">
+                            <span class="toggle-slider"></span>
+                        </label>
+                        <select id="warmupDifficultySelect" class="control-select warmup-difficulty" disabled>
+                            <option value="easy" selected>🐢 Easy</option>
+                            <option value="medium">⚖️ Medium</option>
+                            <option value="difficult">🔥 Difficult</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- MIDI Status -->
+                <div id="midiStatus" class="midi-indicator">
+                    <span class="status-icon" id="midiStatusIcon">⚡</span>
+                    <span id="midiStatusText">Connecting...</span>
+                </div>
+
+                <!-- Settings Button -->
+                <button id="settingsBtn" class="settings-button">
+                    ⚙️ Settings
+                </button>
+            </div>
+        </div>
+
+        <!-- Settings Modal -->
+        <div id="settingsModal" class="settings-modal hidden">
+            <div class="settings-overlay" id="settingsOverlay"></div>
+            <div class="settings-dialog">
+                <div class="settings-header">
+                    <h2>⚙️ Settings</h2>
+                    <button class="settings-close" id="settingsCloseBtn">✕</button>
+                </div>
+
+                <div class="settings-body">
+                    <div class="settings-section">
+                        <h3>🎛️ Panel Visibility</h3>
+                        <div class="settings-grid">
+                            <div class="setting-card">
+                                <div class="setting-icon">📊</div>
+                                <div class="setting-info">
+                                    <div class="setting-name">Left Panel</div>
+                                    <div class="setting-desc">Stats & controls</div>
+                                </div>
+                                <label class="toggle-switch">
+                                    <input type="checkbox" id="leftPanelToggle" checked>
+                                    <span class="toggle-slider"></span>
+                                </label>
+                            </div>
+
+                            <div class="setting-card">
+                                <div class="setting-icon">🎹</div>
+                                <div class="setting-info">
+                                    <div class="setting-name">Game Area</div>
+                                    <div class="setting-desc">Piano & notes</div>
+                                </div>
+                                <label class="toggle-switch">
+                                    <input type="checkbox" id="middlePanelToggle" checked>
+                                    <span class="toggle-slider"></span>
+                                </label>
+                            </div>
+
+                            <div class="setting-card">
+                                <div class="setting-icon">📚</div>
+                                <div class="setting-info">
+                                    <div class="setting-name">Right Panel</div>
+                                    <div class="setting-desc">Song selection</div>
+                                </div>
+                                <label class="toggle-switch">
+                                    <input type="checkbox" id="rightPanelToggle" checked>
+                                    <span class="toggle-slider"></span>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="settings-section">
+                        <h3>🎵 Keyboard Settings</h3>
+                        <div class="settings-grid">
+                            <div class="setting-card">
+                                <div class="setting-icon">🪶</div>
+                                <div class="setting-info">
+                                    <div class="setting-name" id="keyboardRangeText">66-Key Keyboard</div>
+                                    <div class="setting-desc">Compact layout</div>
+                                </div>
+                                <label class="toggle-switch">
+                                    <input type="checkbox" id="keyboardRangeToggle">
+                                    <span class="toggle-slider"></span>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Notification Bar -->
+        <div id="notificationBar" class="notification-bar">
+            <div id="notificationText" class="notification-text">Welcome to Riyaz! Select a mode to begin.</div>
+        </div>
+    </header>
+
+    <!-- Main Game Layout -->
+    <div class="game-layout">
+        <!-- Left Side Panel -->
+        <div class="left-panel">
+
+            <!-- Controls and Stats -->
+            <div class="controls-panel">
+                <div class="stats">
+                    <div class="stat-item">
+                        <span class="stat-label">Score:</span>
+                        <span id="scoreValue" class="stat-value">0</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-label">Combo:</span>
+                        <span id="comboValue" class="stat-value">0x</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-label">Accuracy:</span>
+                        <span id="accuracyValue" class="stat-value">100%</span>
+                    </div>
+                </div>
+                <div class="controls">
+                    <button id="pauseBtn" class="control-btn">⏸️ Pause</button>
+                    <button id="restartBtn" class="control-btn">🔄 Restart</button>
+                    <div class="speed-control">
+                        <label for="speedSlider">Speed:</label>
+                        <input type="range" id="speedSlider" min="0.2" max="2" step="0.1" value="1">
+                        <span id="speedValue">1.0x</span>
+                    </div>
+                    <div class="volume-control">
+                        <label for="volumeSlider">Volume:</label>
+                        <input type="range" id="volumeSlider" min="0" max="100" step="5" value="30">
+                        <span id="volumeValue">30%</span>
+                    </div>
+                </div>
+
+                <!-- Learning Mode Toggle -->
+                <div class="learning-mode-control">
+                    <label class="learning-mode-label">
+                        <input type="checkbox" id="learningModeToggle">
+                        <span class="learning-mode-text">🎓 Learning Mode</span>
+                    </label>
+                </div>
+
+                <!-- Chord Practice Mode Toggle -->
+                <div class="chord-practice-mode-control">
+                    <label class="chord-practice-mode-label">
+                        <input type="checkbox" id="chordPracticeModeToggle" checked>
+                        <span class="chord-practice-mode-text">🎨 Show Visual Guide</span>
+                    </label>
+                </div>
+
+                <!-- Progression Mode Toggle -->
+                <div class="progression-mode-control">
+                    <label class="progression-mode-label">
+                        <input type="checkbox" id="progressionModeToggle">
+                        <span class="progression-mode-text">Chord Progressions</span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- Keyboard Layout -->
+            <div id="keyboardLayout" class="keyboard-layout hidden">
+                <h4>🎹 Computer Keyboard Layout</h4>
+                <div class="keyboard-rows">
+                    <div class="keyboard-row">
+                        <span class="key-label">Number Row:</span>
+                        <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd><kbd>5</kbd><kbd>6</kbd><kbd>7</kbd><kbd>8</kbd><kbd>9</kbd><kbd>0</kbd>
+                    </div>
+                    <div class="keyboard-row">
+                        <span class="key-label">Black Keys:</span>
+                        <kbd>W</kbd><kbd>E</kbd><span class="key-spacer"></span><kbd>T</kbd><kbd>Y</kbd><kbd>U</kbd><span class="key-spacer"></span><kbd>O</kbd><kbd>P</kbd><kbd>[</kbd>
+                    </div>
+                    <div class="keyboard-row">
+                        <span class="key-label">White Keys:</span>
+                        <kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><kbd>F</kbd><kbd>G</kbd><kbd>H</kbd><kbd>J</kbd><kbd>K</kbd><kbd>L</kbd><kbd>;</kbd><kbd>'</kbd>
+                    </div>
+                </div>
+                <div class="keyboard-legend">
+                    <div class="legend-item"><span class="legend-color white-key"></span> White Keys (A-L)</div>
+                    <div class="legend-item"><span class="legend-color black-key"></span> Black Keys (W,E,T,Y,U,O,P,[)</div>
+                    <div class="legend-item"><span class="legend-color number-row"></span> Lower Octave (1-0)</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Game Area -->
+        <div class="game-area">
+            <!-- Falling Notes Canvas -->
+            <div class="canvas-container">
+                <canvas id="fallingNotesCanvas"></canvas>
+                <div class="hit-zone-marker">HIT ZONE</div>
+            </div>
+
+            <!-- Piano Keyboard Display -->
+            <div class="piano-container">
+                <canvas id="pianoCanvas"></canvas>
+            </div>
+        </div>
+
+        <!-- Right Side Panel -->
+        <div class="right-panel">
+            <!-- Right Panel Controls (always visible) -->
+            <div class="right-panel-controls">
+                <div class="right-panel-header">
+                    <h4 id="rightPanelTitle">Mode Controls</h4>
+                </div>
+                <div class="right-panel-buttons">
+                    <button id="rightPanelRestartBtn" class="control-btn restart-btn">🔄 Restart</button>
+                </div>
+            </div>
+
+            <!-- Song Selection Section (for Guided Lessons) -->
+            <div class="right-panel-song hidden">
+                <div class="right-panel-content">
+                    <h4>Select a Song</h4>
+                    <div class="difficulty-filters">
+                        <button class="difficulty-chip active" data-difficulty="all">All</button>
+                        <button class="difficulty-chip" data-difficulty="beginner">Beginner</button>
+                        <button class="difficulty-chip" data-difficulty="intermediate">Intermediate</button>
+                        <button class="difficulty-chip" data-difficulty="advanced">Advanced</button>
+                    </div>
+                    <div id="songList" class="song-list"></div>
+                </div>
+            </div>
+
+            <!-- Chord Practice Section (for Chord Practice) -->
+            <div class="right-panel-chord hidden">
+                <div class="right-panel-content">
+                    <h4>🎵 Current Chord</h4>
+                    <div class="chord-info">
+                        <div id="chordName" class="chord-name">C Major</div>
+                        <div id="chordNotes" class="chord-notes">C4, E4, G4</div>
+                    </div>
+                    <div class="chord-diagram">
+                        <canvas id="chordDiagramCanvas" width="200" height="80"></canvas>
+                    </div>
+                    <div class="chord-details">
+                        <div class="chord-formula">
+                            <span class="formula-label">Formula:</span>
+                            <span id="chordFormula" class="formula-value">1 - 3 - 5</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Theory Study Section (for Theory Study) -->
+            <div class="right-panel-theory hidden">
+                <div class="right-panel-content">
+                    <h4>🎓 Music Theory</h4>
+                    <div class="theory-content">
+                        <div id="theoryQuestion" class="theory-question">What interval is between C and G?</div>
+                        <div id="theoryOptions" class="theory-options">
+                            <button class="theory-option-btn" data-answer="0">Perfect 5th</button>
+                            <button class="theory-option-btn" data-answer="1">Major 6th</button>
+                            <button class="theory-option-btn" data-answer="2">Perfect 4th</button>
+                            <button class="theory-option-btn" data-answer="3">Major 3rd</button>
+                        </div>
+                        <div id="theoryExplanation" class="theory-explanation hidden">
+                            <p id="explanationText">C to G is a Perfect 5th (7 semitones). This is one of the most consonant intervals!</p>
+                        </div>
+                        <div class="theory-controls">
+                            <button id="nextTheoryBtn" class="theory-btn">Next Question</button>
+                            <button id="playIntervalBtn" class="theory-btn">🔊 Play Interval</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Warmup Section (for Free Play with Warmup) -->
+            <div class="right-panel-warmup hidden">
+                <div class="right-panel-content">
+                    <h4>🔥 Warmup Session</h4>
+                    <div class="warmup-status">
+                        <div class="warmup-info">
+                            <div class="warmup-phase">Phase: <span id="warmupPhaseText">Not Started</span></div>
+                            <div class="warmup-time">Time: <span id="warmupTimeText">0:00</span></div>
+                        </div>
+                        <div class="warmup-controls-panel">
+                            <button id="startWarmupBtn" class="warmup-btn start-btn">▶️ Start</button>
+                            <button id="stopWarmupBtn" class="warmup-btn stop-btn" disabled>⏹️ Stop</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MIDI Parsing Library -->
+    <script src="https://cdn.jsdelivr.net/npm/@tonejs/midi@2.0.28/build/Midi.min.js"></script>
+
+    <!-- JavaScript Modules -->
+    <script src="js/audio-synth.js"></script>
+    <script src="js/midi-handler.js"></script>
+    <script src="js/piano-view.js"></script>
+    <script src="js/chord-detector.js"></script>
+    <script src="js/falling-notes.js"></script>
+    <script src="js/warmup-engine.js"></script>
+    <script src="js/song-manager.js"></script>
+    <script src="js/song-player.js"></script>
+    <script src="js/game-engine.js"></script>
+    <script src="js/midi-manager.js"></script>
+    <script src="js/main.js"></script>
+</body>
+</html>
