@@ -1,0 +1,97 @@
+// Everything Raj does is remembered on this device (localStorage).
+const KEY = 'riyaz.v1';
+
+const defaults = () => ({
+  instrument: 'piano',
+  settings: { volume: 0.6, echo: true, sessionMinutes: 15, spotifyClientId: '' },
+  voice: { low: null, high: null }, // MIDI range
+  lessonsDone: {}, // id → { at, accuracy }
+  reviews: {}, // itemId → { box, due, label }
+  sessions: [], // { date, minutes, steps, accuracy }
+  songs: [], // user songs (chord sheets)
+  songProgress: {}, // songId → { stage, level }
+  streak: { count: 0, last: null },
+});
+
+let state = load();
+const subs = new Set();
+
+function load() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
+    return raw ? deepMerge(defaults(), raw) : defaults();
+  } catch {
+    return defaults();
+  }
+}
+function deepMerge(a, b) {
+  for (const k of Object.keys(b)) {
+    if (b[k] && typeof b[k] === 'object' && !Array.isArray(b[k]) && a[k] && typeof a[k] === 'object') deepMerge(a[k], b[k]);
+    else a[k] = b[k];
+  }
+  return a;
+}
+export const get = () => state;
+export function update(fn) {
+  fn(state);
+  try {
+    localStorage.setItem(KEY, JSON.stringify(state));
+  } catch {}
+  subs.forEach((s) => s(state));
+}
+export const subscribe = (fn) => (subs.add(fn), () => subs.delete(fn));
+export function exportJson() {
+  return JSON.stringify(state, null, 2);
+}
+export function importJson(text) {
+  const data = JSON.parse(text);
+  update((s) => Object.assign(s, deepMerge(defaults(), data)));
+}
+export function reset() {
+  update((s) => Object.assign(s, defaults()));
+}
+
+export const today = () => new Date().toISOString().slice(0, 10);
+
+/** Record a finished session and update the streak. */
+export function logSession(minutes, steps, accuracy) {
+  update((s) => {
+    const d = today();
+    s.sessions.push({ date: d, minutes, steps, accuracy });
+    if (s.streak.last !== d) {
+      const y = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+      s.streak.count = s.streak.last === y ? s.streak.count + 1 : 1;
+      s.streak.last = d;
+    }
+  });
+}
+export function minutesThisMonth() {
+  const m = today().slice(0, 7);
+  return state.sessions.filter((x) => x.date.startsWith(m)).reduce((a, x) => a + x.minutes, 0);
+}
+export function streak() {
+  const s = state.streak;
+  if (!s.last) return 0;
+  const y = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+  return s.last === today() || s.last === y ? s.count : 0;
+}
+
+// Spaced repetition (Leitner boxes: 1, 2, 4, 8, 16 days)
+const GAPS = [0, 1, 2, 4, 8, 16];
+export function addReview(id, label) {
+  update((s) => {
+    if (!s.reviews[id]) s.reviews[id] = { box: 1, due: today(), label };
+  });
+}
+export function gradeReview(id, ok) {
+  update((s) => {
+    const r = s.reviews[id];
+    if (!r) return;
+    r.box = ok ? Math.min(5, r.box + 1) : 1;
+    r.due = new Date(Date.now() + GAPS[r.box] * 864e5).toISOString().slice(0, 10);
+  });
+}
+export const dueReviews = () =>
+  Object.entries(state.reviews)
+    .filter(([, r]) => r.due <= today())
+    .map(([id, r]) => ({ id, ...r }));

@@ -1,0 +1,58 @@
+// One lesson: see it (idea + clock), then hear / play / use steps in order.
+import { h, clock, clear } from '../core/ui.js';
+import { lessonById, nextLesson, allLessons } from '../data/lessons.js';
+import * as store from '../core/store.js';
+import { run } from './exercises.js';
+import { parseChord } from '../core/theory.js';
+
+/** Runs a lesson inside `root`. Resolves with average accuracy. Used by the session too. */
+export async function runLesson(root, lesson, { compact = false, onExit = null } = {}) {
+  clear(root);
+  const steps = lesson.steps;
+  const prog = h('div.progress', steps.map(() => h('span')));
+  const clk = clock({ size: compact ? 260 : 320, lit: lesson.lit || [], order: lesson.fifths ? 'fifths' : 'chromatic' });
+  const left = h('div.card', { style: { flex: '1 1 300px', alignItems: 'center' } }, h('div.eyebrow', { style: { alignSelf: 'stretch' } }, 'See it'), clk.el, lesson.chord ? h('div.muted.small', parseChord(lesson.chord).long) : null);
+  const box = h('div.card', { style: { flex: '2 1 420px' } });
+  root.append(
+    h('div.row.between', h('div', h('div.eyebrow', `${lesson.unit.title}`), h('h1', lesson.title)), onExit ? h('button.btn.ghost.sm', { type: 'button', onclick: onExit }, 'Exit') : null),
+    h('p.lead', lesson.idea),
+    prog,
+    h('div.row', { style: { alignItems: 'stretch' } }, left, box)
+  );
+  let total = 0;
+  for (let i = 0; i < steps.length; i++) {
+    [...prog.children].forEach((s, k) => (s.className = k < i ? 'done' : k === i ? 'now' : ''));
+    clear(box);
+    const label = { hear: 'Hear it', find: 'Play it', seq: 'Play it', chord: 'Play it', changes: 'Use it', ear: 'Ear' }[steps[i].type] || 'Step';
+    box.appendChild(h('div.eyebrow', `${label} · step ${i + 1} of ${steps.length}`));
+    const r = await run(box, steps[i]);
+    total += r.accuracy;
+  }
+  [...prog.children].forEach((s) => (s.className = 'done'));
+  const acc = total / steps.length;
+  store.update((s) => (s.lessonsDone[lesson.id] = { at: store.today(), accuracy: Math.round(acc * 100) }));
+  if (lesson.chord) store.addReview('chord:' + lesson.chord, `${lesson.chord} chord`);
+  else store.addReview('lesson:' + lesson.id, lesson.title);
+  return acc;
+}
+
+export async function render(view, [id]) {
+  const lesson = lessonById(id) || nextLesson(store.get().lessonsDone);
+  const root = h('div', { style: { display: 'flex', flexDirection: 'column', gap: '20px' } });
+  view.appendChild(root);
+  let alive = true;
+  const acc = await runLesson(root, lesson, { onExit: () => (location.hash = '#/path') });
+  if (!alive) return;
+  const list = allLessons();
+  const next = list[list.findIndex((l) => l.id === lesson.id) + 1];
+  clear(root);
+  root.append(
+    h('div.card.hero', { style: { alignItems: 'flex-start' } },
+      h('div.eyebrow', 'Lesson complete'),
+      h('h1', lesson.title),
+      h('p.lead', `Accuracy ${Math.round(acc * 100)}%. It's added to your reviews so it comes back in a few days.`),
+      h('div.row', next ? h('a.btn.primary', { href: `#/lesson/${next.id}` }, `Next: ${next.title}`) : null, h('a.btn', { href: '#/path' }, 'Back to the path'))
+    )
+  );
+  return () => (alive = false);
+}

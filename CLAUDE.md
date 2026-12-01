@@ -3,7 +3,7 @@
 Riyaz (Hindi/Urdu for daily music practice) is an app for teaching yourself piano, from near zero to playing songs, with theory learned hands-on. It's Raj's "Project 4: Self-learning piano app" (Claude doc: https://claude.ai/artifact/HyHyAGvyeJePcXZ4T5UVyN). Planning doc: https://claude.ai/artifact/S4HKgRQV6o8nKYZ2d3JLMq. Both are in the "LearnPiano" folder on Raj's Claude Artifacts page.
 
 ## Status (Dec 2026)
-- **Ground-up redesign.** Features are being discussed, and no new code exists yet.
+- **v1 built (Dec 2026).** Static site, plain ES modules, no build step, hosted on GitHub Pages. Tested with headless Chrome; not yet tried by Raj on real MIDI, mic or ukulele.
 - The old app (LearnPiano: vanilla JS falling-notes trainer, ~7,300 lines) is on the `legacy` branch, for reference only. Don't build on it unless asked. Local copy: `~/code/LearnPiano` on Raj's Mac.
 
 ## Decisions so far
@@ -15,7 +15,16 @@ Riyaz (Hindi/Urdu for daily music practice) is an app for teaching yourself pian
 - **Music sources:** Spotify (Raj has Premium; it's a personal app, so the 5-user dev-mode limit is fine) for the "want to learn" playlist and playing along. Local audio files for practice (loop, slow down, transpose), analysed in the browser with Essentia.js (key, BPM, chords) and Spotify's open-source Basic Pitch (audio → notes). Synced lyrics from LRCLIB. Chords come from a pasted chord sheet or from detection.
 - **Songs:** both Hindi and English. Test songs: 2 Hindi + 1 English, picked to be as easy as possible.
 - **DJing:** later, but it ties in through the shared theory core (12-note clock = circle of fifths = Camelot wheel, BPM, phrasing). Riyaz gets a Mix lab; a separate DJ app may reuse the core.
+- **Instruments:** piano, ukulele and voice, sharing songs, the clock, the daily session and the play/strum-and-sing ladder. The ukulele mic judges strum timing, not which chord is held. Instrumental piano is taught as arrangement levels.
 - **Design concept** (clickable, 5 screens: Today, Session, Play & Sing, Songs, Mix lab): https://claude.ai/artifact/69oiqfF5W31v6x58TjLDaE
+
+## Code map
+- `index.html`, `css/app.css`: shell and styles (dark practice-room look, saffron accent, Space Grotesk + Inter).
+- `js/main.js`: hash router (`#/`, `#/session`, `#/path`, `#/lesson/:id`, `#/clock`, `#/play`, `#/songs`, `#/song/:id`, `#/voice`, `#/uke`, `#/mix`, `#/settings`), nav per instrument, device status.
+- `js/core/`: `theory.js` (Z12 notes, chords, scales, Camelot), `audio.js` (Web Audio synth, uke pluck, BeatClock), `input.js` (Web MIDI, QWERTY, on-screen, `waitFor`), `mic.js` (YIN pitch, onset detection), `store.js` (localStorage, streak, Leitner reviews), `ui.js` (DOM helper `h`, keyboard, clock, uke diagram, pitch trace), `sheet.js` (ChordPro / chords-over-lyrics, LRCLIB), `spotify.js` (PKCE), `analysis.js` (BPM, key via Krumhansl).
+- `js/data/`: `lessons.js` (units 1–3, warmups), `songs.js` (built-in songs and the test-song templates), `ukulele.js` (shapes, strum patterns, ladder).
+- `js/screens/`: one module per screen; `exercises.js` holds the shared step runners (hear, find, seq, chord, changes, ear).
+- Each screen exports `render(view, params)` and returns a cleanup function.
 
 ## Vision notes (from Project 4)
 - The 12 notes form a cyclic group (Z12): transposition is rotation. This links Riyaz to Galois (Raj's cube/group-theory app) and to a planned DJ app that would share a music-theory core.
