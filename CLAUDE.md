@@ -10,7 +10,7 @@ Riyaz (Hindi/Urdu for daily music practice) is an app for teaching yourself pian
 - **Learner:** Raj himself, starting near zero. He's the first and main test user. Build for one real learner before generalising.
 - **Core experience, all four:** a guided daily riyaz session, theory you can play, songs you love, and ear training/improvising.
 - **Setup:** laptop + MIDI keyboard *and* tablet/phone on a piano. Responsive design. Use Web MIDI where it's available and microphone pitch detection as a fallback.
-- **Hosting:** public repo, GitHub Pages at rj8228.github.io/Riyaz.
+- **Hosting:** public repo, GitHub Pages at rj8228.github.io/Riyaz, served from the `gh-pages` branch. Deploy = push `main` to both `main` and `gh-pages` (`git push origin main main:gh-pages`), or switch Pages to `main` in repo Settings → Pages.
 - **Play & Sing mode:** sing while playing chords, taught in 6 stages (chords → on the beat → hum → sing on beat 1 → rhythm → perform). Hands come from MIDI and voice pitch from the mic. Songs move into a key that fits Raj's vocal range.
 - **Music sources:** Spotify (Raj has Premium; it's a personal app, so the 5-user dev-mode limit is fine) for the "want to learn" playlist and playing along. Local audio files for practice (loop, slow down, transpose), analysed in the browser with Essentia.js (key, BPM, chords) and Spotify's open-source Basic Pitch (audio → notes). Synced lyrics from LRCLIB. Chords come from a pasted chord sheet or from detection.
 - **Songs:** both Hindi and English. Test songs: 2 Hindi + 1 English, picked to be as easy as possible.
