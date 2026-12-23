@@ -26,6 +26,7 @@ const ROUTES = {
   book: () => import('./screens/book.js'),
   piece: () => import('./screens/piece.js'),
   read: () => import('./screens/read.js'),
+  level: () => import('./screens/level.js'),
   warmup: () => import('./screens/warmup.js'),
 };
 
@@ -85,7 +86,7 @@ const ICONS = {
   More: 'M5 7h14M5 12h14M5 17h14',
 };
 // pages that live under another tab
-const PARENT = { session: '', lesson: 'path', song: 'songs', piece: 'book' };
+const PARENT = { session: '', lesson: 'path', song: 'songs', piece: 'book', level: 'book' };
 
 const view = document.getElementById('view');
 const tabBar = document.querySelector('.tabs');

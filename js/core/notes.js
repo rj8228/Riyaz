@@ -207,24 +207,38 @@ export function staff(list, { per = 4, names = true } = {}) {
 }
 
 /* ------------------------------------------------------------------ falling notes */
-export function lane(kb, getEvents, getPos, getNames, getSpan = null) {
+/**
+ * Falling notes above a keyboard. getPos() is the beat at the "play now" line.
+ * An event may carry state: { [midi]: 'hit' | 'miss' }. Options: bar (beats per bar) and
+ * pickup draw bar lines; moving() is true while a clock runs, which adds the closing bars
+ * that show the exact moment to press.
+ */
+export function lane(kb, getEvents, getPos, getNames, getSpan = null, { bar = 0, pickup = 0, moving = () => false } = {}) {
   const cv = h('canvas', { 'aria-hidden': 'true' });
-  const el = h('div.lane', cv);
+  const big = h('div.lane-big', { 'aria-hidden': 'true' });
+  const el = h('div.lane', cv, big);
   const css = getComputedStyle(document.documentElement);
   const color = (n) => css.getPropertyValue(n).trim();
-  const [saffron, teal, line] = [color('--saffron'), color('--teal'), color('--line')];
-  let last = '';
+  const [saffron, teal, line, line2, red, text] = ['--saffron', '--teal', '--line', '--line2', '--red', '--text'].map(color);
+  const HIT = '#d9fff7';
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let last = '',
+    version = 0,
+    words = [], // { m, text, kind, t }
+    alarm = 0; // when the last miss happened
   function draw() {
     const W = el.clientWidth,
       H = el.clientHeight;
     const pos = getPos();
     if (!W || !H) return;
+    const now = performance.now();
+    words = words.filter((w) => now - w.t < 900);
     const events = getEvents();
     const box = cv.getBoundingClientRect();
     const probe = kb.keyEl(60)?.getBoundingClientRect().left - box.left;
-    const key = [W, H, pos.toFixed(3), probe, events.length, getNames()].join();
-    if (key === last && !cv.dirty) return;
-    last = key;
+    const key = [W, H, pos.toFixed(3), probe, events.length, getNames(), version, moving()].join();
+    if (key === last && !cv.dirty && !words.length && now - alarm > 500) return;
+    last = now - alarm > 500 ? key : '';
     cv.dirty = false;
     const dpr = window.devicePixelRatio || 1;
     if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) (cv.width = Math.round(W * dpr)), (cv.height = Math.round(H * dpr));
@@ -232,41 +246,120 @@ export function lane(kb, getEvents, getPos, getNames, getSpan = null) {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, W, H);
     const show = getSpan?.() ?? Math.max(4, 2 * Math.max(...events.map((e) => e.beats), 0));
-    const px = H / show;
-    g.strokeStyle = line;
+    // the line sits a little above the keys, so a late note is seen slipping past it
+    const Y = H - Math.min(30, H * 0.14);
+    const px = Y / show;
+    const col = (m) => {
+      const r = kb.keyEl(m)?.getBoundingClientRect();
+      return r && { x: r.left - box.left + 2, w: r.width - 4 };
+    };
+
     for (let b = Math.ceil(pos); b < pos + show; b++) {
-      const y = H - (b - pos) * px;
+      const y = Y - (b - pos) * px;
+      const strong = bar && Math.abs((((b + pickup) % bar) + bar) % bar) < 1e-6;
+      g.strokeStyle = strong ? line2 : line;
+      g.lineWidth = strong ? 2 : 1;
       g.beginPath();
       g.moveTo(0, y);
       g.lineTo(W, y);
       g.stroke();
     }
+
     g.textAlign = 'center';
-    g.font = '700 12px Inter, sans-serif';
+    const soon = []; // notes about to reach the line
     for (const e of events) {
-      if (e.beat > pos + show || e.beat + e.beats < pos) continue;
+      if (e.beat > pos + show || e.beat + e.beats < pos - (H - Y) / px) continue;
       for (const m of [...e.notes, ...e.lh]) {
-        const k = kb.keyEl(m);
-        if (!k) continue;
-        const r = k.getBoundingClientRect();
-        const x = r.left - box.left + 2,
-          w = r.width - 4;
-        const bottom = H - (e.beat - pos) * px;
-        const tall = Math.max(10, e.beats * px - 4);
-        g.fillStyle = e.lh.includes(m) ? teal : saffron;
-        g.globalAlpha = k.classList.contains('black') ? 0.8 : 1;
+        const c = col(m);
+        if (!c) continue;
+        const bottom = Y - (e.beat - pos) * px;
+        const tall = Math.max(12, e.beats * px - 5);
+        const state = e.state?.[m];
+        const base = state === 'miss' ? red : state === 'hit' ? HIT : e.lh.includes(m) ? teal : saffron;
+        if (!state && e.beat >= pos - 0.02 && e.beat - pos < 1) soon.push({ ...c, base, away: Math.max(0, e.beat - pos) });
+        // the body is dim and the leading edge bright: the edge is what you play
+        g.fillStyle = base;
+        g.globalAlpha = state === 'hit' ? 0.45 : kb.keyEl(m).classList.contains('black') ? 0.6 : 0.72;
         g.beginPath();
-        g.roundRect(x, bottom - tall, w, tall, 5);
+        g.roundRect(c.x, bottom - tall, c.w, tall, 6);
         g.fill();
         g.globalAlpha = 1;
-        if (getNames() && Math.min(bottom, H) - (bottom - tall) > 17 && w > 12) {
+        g.beginPath();
+        g.roundRect(c.x, bottom - 7, c.w, 7, 3.5);
+        g.fill();
+        if (c.w > 12 && (getNames() || state === 'miss') && tall > 24) {
           g.fillStyle = '#1a1408';
-          g.fillText(nameOf(spell(m, e.label)), x + w / 2, Math.min(bottom, H) - 6);
+          g.font = '700 14px Inter, sans-serif';
+          g.fillText(state === 'miss' ? '✕' : nameOf(spell(m, e.label)), c.x + c.w / 2, bottom - 11);
         }
       }
     }
+
+    // the "play now" line, red for a moment after a miss
+    const hurt = Math.max(0, 1 - (now - alarm) / 500);
+    if (hurt) {
+      g.globalAlpha = hurt * 0.22;
+      g.fillStyle = red;
+      g.fillRect(0, 0, W, H);
+      g.globalAlpha = 1;
+    }
+    g.strokeStyle = hurt ? red : text;
+    g.lineWidth = 3;
+    g.beginPath();
+    g.moveTo(0, Y);
+    g.lineTo(W, Y);
+    g.stroke();
+    // a landing place for each coming note: two bars close in and meet exactly on time
+    for (const s of soon) {
+      g.fillStyle = s.base;
+      g.globalAlpha = 0.16;
+      g.fillRect(s.x, Y, s.w, H - Y);
+      g.globalAlpha = 1;
+      const half = moving() ? (s.w / 2) * (1 - s.away) : s.away < 0.05 ? s.w / 2 : 0;
+      g.fillRect(s.x, Y - 3, half, 7);
+      g.fillRect(s.x + s.w - half, Y - 3, half, 7);
+    }
+
+    for (const w of words) {
+      const c = col(w.m);
+      if (!c) continue;
+      const age = (now - w.t) / 900;
+      const hue = w.kind === 'miss' ? red : w.kind === 'off' ? saffron : HIT;
+      g.globalAlpha = 1 - age ** 2;
+      if (w.kind === 'good' && !calm) {
+        g.strokeStyle = hue;
+        g.lineWidth = 3 * (1 - age);
+        g.beginPath();
+        g.ellipse(c.x + c.w / 2, Y, c.w * (0.4 + age * 0.6), 10 + age * 16, 0, 0, Math.PI * 2);
+        g.stroke();
+      }
+      g.font = `700 ${w.kind === 'miss' ? 18 : 15}px Inter, sans-serif`;
+      const half = g.measureText(w.text).width / 2 + 8;
+      const x = Math.max(half, Math.min(W - half, c.x + c.w / 2));
+      const y = Y - 26 - (calm ? 0 : age * 22);
+      g.fillStyle = 'rgba(13,15,19,0.85)';
+      g.beginPath();
+      g.roundRect(x - half, y - 18, half * 2, 26, 8);
+      g.fill();
+      g.fillStyle = hue;
+      g.fillText(w.text, x, y);
+      g.globalAlpha = 1;
+    }
   }
-  return { el, draw };
+  return {
+    el,
+    draw,
+    /** Show a word over a key: kind 'good' | 'off' | 'miss'. */
+    say(m, word, kind = 'good') {
+      words = words.filter((w) => w.m !== m);
+      words.push({ m, text: word, kind, t: performance.now() });
+      if (kind === 'miss') alarm = performance.now();
+    },
+    /** An event's state changed. */
+    touch: () => version++,
+    /** Large text over the lane, such as the count-in. */
+    big: (t = '') => big.textContent !== String(t) && (big.textContent = t),
+  };
 }
 
 /** Scroll just enough to see the keys, without losing `top` off the top of the screen. */
@@ -294,7 +387,7 @@ export function noteView(kb, list, { per = 4 } = {}) {
     alive = true,
     before = performance.now();
   const sheet = staff(list, { per, names: prefs().names });
-  const fall = kb ? lane(kb, () => events, () => pos, () => prefs().names) : null;
+  const fall = kb ? lane(kb, () => events, () => pos, () => prefs().names, null, { moving: () => !!clockPos }) : null;
   if (fall) kb.lane(fall.el);
   const pills = [['staff', 'Sheet music'], ...(fall ? [['fall', 'Falling notes']] : []), ['names', 'Note names']].map(([id, name]) => {
     const b = h('button.toggle', { type: 'button', onclick: () => (store.update((s) => (s.settings.notes[id] = !s.settings.notes[id])), apply()) }, name);

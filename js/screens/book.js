@@ -5,8 +5,10 @@ import { COURSES } from '../data/book.js';
 
 /** The first piece on the main road that isn't learned yet. */
 export function nextPiece(course = COURSES.classical) {
-  const done = store.get().book.pieces;
-  return course.road.find((p) => !done[p.id]?.done) || course.road.at(-1);
+  const { pieces: done, from } = store.get().book;
+  const at = Math.max(0, course.road.findIndex((p) => p.id === from));
+  const open = (p) => !done[p.id]?.done;
+  return course.road.slice(at).find(open) || course.road.find(open) || course.road.at(-1);
 }
 
 export function render(view, [which]) {
@@ -19,14 +21,14 @@ export function render(view, [which]) {
     h('section.card.hero',
       h('div.row.between',
         h('div', h('div.eyebrow', learned ? 'Carry on' : 'Start here'), h('h2', next.title), h('p.muted', next.focus)),
-        h('a.btn.primary', { href: `#/piece/${next.id}` }, learned ? 'Continue' : 'Start')
+        h('div.row', h('a.btn', { href: '#/level' }, 'Too easy? Find my level'), h('a.btn.primary', { href: `#/piece/${next.id}` }, learned ? 'Continue' : 'Start'))
       ),
       h('div.meter', h('i', { style: { width: (learned / course.road.length) * 100 + '%' } })),
       h('div.small.muted', `${learned} of ${course.road.length} pieces learned`)
     ),
     h('section.card',
       h('h3', 'How to practise each piece'),
-      h('p.muted', 'Right hand alone, left hand alone, hands together with the music waiting for you, then in time with the beat. Each step starts by itself when the last one is good enough. To train your reading, turn off Falling notes, Key lights and Note names one at a time.'),
+      h('p.muted', 'Right hand alone, left hand alone, hands together with the music waiting for you, then in time with the beat. Each step starts by itself when the last one is good enough. To train your reading, turn off Falling notes, Key lights and Note names one at a time. For more of a test, turn on Challenge.'),
       h('div.row', h('a.btn.sm', { href: '#/read' }, 'Sight-reading trainer'), h('a.btn.sm', { href: '#/warmup' }, 'Warm-up'))
     ),
     ...course.chapters.map((ch, ci) => {

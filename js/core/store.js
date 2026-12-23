@@ -3,8 +3,8 @@ const KEY = 'riyaz.v1';
 
 const defaults = () => ({
   instrument: 'piano',
-  settings: { volume: 0.6, echo: true, sessionMinutes: 15, spotifyClientId: '', notes: { staff: true, fall: true, names: true, lights: true, fix: true } },
-  book: { at: null, tempo: 70, pieces: {} }, // pieces: id → { stage, best, done }
+  settings: { volume: 0.6, echo: true, sessionMinutes: 15, spotifyClientId: '', notes: { staff: true, fall: true, names: true, lights: true, fix: true, hard: false } },
+  book: { at: null, tempo: 70, from: null, pieces: {} }, // from: where the level test placed you; pieces: id → { stage, best, done, streak }
   reading: { level: 0, lines: 0, slow: {} }, // slow: note → seconds to read it, averaged
   warmup: 0, // how far through the warm-up ladder
   voice: { low: null, high: null }, // MIDI range

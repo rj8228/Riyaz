@@ -67,7 +67,7 @@ export function sfx(kind = 'good') {
   try {
     const ac = audioCtx();
     const t = ac.currentTime;
-    const notes = { good: [880, 1320], great: [660, 880, 1320, 1760], bad: [220, 180], level: [523, 659, 784, 1047, 1319] }[kind] || [880];
+    const notes = { good: [880, 1320], great: [660, 880, 1320, 1760], bad: [220, 180], miss: [130, 98], level: [523, 659, 784, 1047, 1319] }[kind] || [880];
     notes.forEach((f, i) => {
       const o = ac.createOscillator(),
         gn = ac.createGain();

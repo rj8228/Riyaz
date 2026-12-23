@@ -40,6 +40,12 @@ Riyaz (Hindi/Urdu for daily music practice) is an app for teaching yourself pian
 - Screens: `book.js` (`#/book`), `piece.js` (`#/piece/:id`: right hand, left hand, together, in time), `read.js` (`#/read`, sight-reading trainer, 11 levels).
 - **Raj's rule: correct mistakes immediately, so they never become habits.** `js/core/fix.js`: after a wrong note, go back two notes and play that bit cleanly twice (6 tries at most). In time, stop at the end of the bar, fix the bar, restart from it; the same bar twice drops the speed 10%. Used by pieces, lessons, warm-ups and songs; on/off in `settings.notes.fix`. Posture and hand tension are Raj's own job, not the app's.
 
+## Practice screen (v1.4)
+- `lane()` in `notes.js`: a white "play now" line above the keys; two bars close in and meet exactly on time (only while a clock runs); notes turn white when hit and red when missed; `say(m, word, kind)` shows Perfect / Early / Late / Missed over the key.
+- `piece.js` fits one screen (`.play`): status line, notes-in-a-row counter, progress line with a red tick per slip, sheet music, lane, keys. Every miss goes through `missed()` (key, sound, tick, counter).
+- Challenge (`settings.notes.hard`): straight to In time, no lit keys or names, tighter timing, 90% to pass, up to 120% speed. A run of 95%+ raises the speed 10%.
+- `level.js` (`#/level`): plays 8-bar openings until one is under 80%, then sets `book.from`, where the course carries on.
+
 ## Fun & fast-learning layer (v1.1)
 - Games (`screens/games.js`): Note Rain (falling notes, combos, lives, speeds up every 10 in a row), Chord Rush (60 s, pool = learned chords), Echo (Simon-style, keys go dark from 5 notes), Ear Duel (intervals + major/minor, streaks), Clock Spin (name the triad shape).
 - Jam (`screens/jam.js`): band loops a progression, scale keys glow gold and chord tones teal, rotating challenges every 4 bars.
