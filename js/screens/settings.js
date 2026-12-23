@@ -21,6 +21,10 @@ export function render(view) {
       h('button.btn.sm', { type: 'button', onclick: () => audio.play([60, 64, 67], { dur: 1 }) }, 'Test sound')
     ),
     h('section.card',
+      h('h3', 'Practice'),
+      h('label.small', { style: { display: 'flex', gap: '8px', alignItems: 'center' } }, h('input', { type: 'checkbox', checked: s.settings.notes.fix, onchange: (e) => store.update((st) => (st.settings.notes.fix = e.target.checked)) }), 'Fix mistakes straight away: after a wrong note, go back a little and play it cleanly twice')
+    ),
+    h('section.card',
       h('h3', 'Voice'),
       h('p.muted', s.voice.low ? `Your range: ${midiToName(s.voice.low)} to ${midiToName(s.voice.high)}` : 'Not measured yet.'),
       h('a.btn.sm', { href: '#/voice' }, 'Measure my range')

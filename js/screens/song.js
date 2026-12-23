@@ -12,6 +12,7 @@ import { parseChord, voiceChord, bassNote, mod12, PRETTY, transposeChord, pc, sc
 import { Band } from '../core/band.js';
 import { noteView, reveal } from '../core/notes.js';
 import { coach } from '../core/coach.js';
+import { fixer } from '../core/fix.js';
 import * as game from '../core/game.js';
 import { confetti, sfx, pop } from '../core/fx.js';
 
@@ -279,18 +280,28 @@ function singMode(body, song) {
     if (stage === 0) {
       // wait mode: each chord in order
       waitActive = true;
+      const fix = fixer(list.length);
+      let slipped = false,
+        note = '';
       for (let i = 0; i < list.length; i++) {
         sheetView.highlight(i);
         notes.at(i);
         kb.target(voiceChord(list[i]));
         kb.target(list[i + 1] ? voiceChord(list[i + 1]) : [], { cls: 'next' });
-        fb.textContent = `Play ${list[i]}`;
+        fb.textContent = `${note} Play ${list[i]}.`.trim();
         fb.className = 'feedback hint';
         const r = await input.waitFor(voiceChord(list[i]));
         if (my !== runId) return;
         notes.mark(i, r.ok);
-        if (r.ok) listen.hit(1, struck.splice(0));
-        else {
+        if (r.ok) {
+          listen.hit(1, struck.splice(0));
+          const to = fix.next(i, slipped);
+          slipped = false;
+          note = to.say || (fix.on ? note : '');
+          if (to.loop) notes.unmark();
+          i = to.i - 1;
+        } else {
+          slipped = true;
           struck.length = 0;
           r.played.filter((m) => !parseChord(list[i]).pcs.includes(mod12(m))).forEach((m) => (kb.flash(m, 'miss'), notes.wrong(m)));
           fb.textContent = `Not quite: ${list[i]} is ${parseChord(list[i]).pcs.map((p) => PRETTY[p]).join(' ')}`;
@@ -549,6 +560,8 @@ function instrMode(body, song) {
     startBtn.textContent = 'Restart';
     let wrong = 0;
     if (from === 0 && to === events.length) missAt = new Array(events.length).fill(0);
+    const fix = fixer(events.length);
+    let slipped = false;
     for (let rep = 0; rep < reps && here(); rep++)
     for (let i = from; i < to && here(); i++) {
       const e = events[i];
@@ -571,7 +584,8 @@ function instrMode(body, song) {
           else if (m < 60 && needLH.has(mod12(m)) && !gotLH.has(mod12(m))) gotLH.add(mod12(m));
           else if (mod12(m) === mod12(needRH) && m >= 55) gotRH = true;
           else {
-            wrong++;
+            if (!fix.on) wrong++;
+            slipped = true;
             missAt[i] = (missAt[i] || 0) + 1;
             game.recordNote(mod12(needRH), false);
             kb.flash(m, 'miss');
@@ -590,6 +604,12 @@ function instrMode(body, song) {
         });
         stopWaiting = () => (off(), (stopWaiting = null), res());
       });
+      if (!here()) break;
+      const step = fix.next(i, slipped);
+      slipped = false;
+      if (step.loop) notes.unmark();
+      if (step.say) (fb.textContent = step.say), (fb.className = 'feedback hint');
+      i = step.i - 1;
     }
     if (here()) {
       progress.firstChild.style.width = '100%';

@@ -44,6 +44,7 @@ const glyph = (name, x, y, cls) => svg('path', { d: GLYPHS[name].d, transform: `
 /* ------------------------------------------------------------------ sheet music */
 export function staff(list, { per = 4, names = true } = {}) {
   const el = h('div.staff', { role: 'img', 'aria-label': 'Sheet music for the notes to play' });
+  let force = null; // draw these clefs whatever the notes are
   let events = [],
     groups = [],
     ppb = 46,
@@ -59,9 +60,9 @@ export function staff(list, { per = 4, names = true } = {}) {
     clear(el);
     groups = [];
     const all = events.flatMap((e) => [...e.notes, ...e.lh]);
-    const twoHands = events.some((e) => e.lh.length) || (all.some((m) => m < 55) && all.some((m) => m > 60));
+    const twoHands = force ? force.length > 1 : events.some((e) => e.lh.length) || (all.some((m) => m < 55) && all.some((m) => m > 60));
     const bassOnly = !twoHands && all.length > 0 && all.every((m) => m <= 60) && all.some((m) => m < 55);
-    const clefs = twoHands ? ['treble', 'bass'] : [bassOnly ? 'bass' : 'treble'];
+    const clefs = force || (twoHands ? ['treble', 'bass'] : [bassOnly ? 'bass' : 'treble']);
     // which staff a note goes on
     const clefOf = (e, m) => (!twoHands ? clefs[0] : e.lh.includes(m) || (!events.some((x) => x.lh.length) && m < 60) ? 'bass' : 'treble');
     const marks = events.map((e) => [...new Set([...e.notes, ...e.lh])].map((m) => ({ ...spell(m, e.label), clef: clefOf(e, m), low: { treble: E4, bass: G2 }[clefOf(e, m)] })));
@@ -170,8 +171,9 @@ export function staff(list, { per = 4, names = true } = {}) {
   }
   const api = {
     el,
-    set(next, { names: n = names } = {}) {
+    set(next, { names: n = names, clefs = force } = {}) {
       names = n;
+      force = clefs;
       events = timeline(next);
       draw();
       api.at(Math.min(now, events.length - 1), false);
@@ -205,7 +207,7 @@ export function staff(list, { per = 4, names = true } = {}) {
 }
 
 /* ------------------------------------------------------------------ falling notes */
-function lane(kb, getEvents, getPos, getNames) {
+export function lane(kb, getEvents, getPos, getNames, getSpan = null) {
   const cv = h('canvas', { 'aria-hidden': 'true' });
   const el = h('div.lane', cv);
   const css = getComputedStyle(document.documentElement);
@@ -219,7 +221,7 @@ function lane(kb, getEvents, getPos, getNames) {
     if (!W || !H) return;
     const events = getEvents();
     const box = cv.getBoundingClientRect();
-    const probe = events[0] && kb.keyEl(events[0].notes[0])?.getBoundingClientRect().left - box.left;
+    const probe = kb.keyEl(60)?.getBoundingClientRect().left - box.left;
     const key = [W, H, pos.toFixed(3), probe, events.length, getNames()].join();
     if (key === last && !cv.dirty) return;
     last = key;
@@ -229,7 +231,7 @@ function lane(kb, getEvents, getPos, getNames) {
     const g = cv.getContext('2d');
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, W, H);
-    const show = Math.max(4, 2 * Math.max(...events.map((e) => e.beats), 0));
+    const show = getSpan?.() ?? Math.max(4, 2 * Math.max(...events.map((e) => e.beats), 0));
     const px = H / show;
     g.strokeStyle = line;
     for (let b = Math.ceil(pos); b < pos + show; b++) {

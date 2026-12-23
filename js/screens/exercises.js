@@ -9,6 +9,7 @@ import { sfx, pop } from '../core/fx.js';
 import { onLeave, whileHere } from '../core/scope.js';
 import { noteView, reveal } from '../core/notes.js';
 import { coach } from '../core/coach.js';
+import { fixer } from '../core/fix.js';
 
 // Nothing here needs a click to move on: playing the right thing does it.
 function shell(box, prompt) {
@@ -153,12 +154,15 @@ export function playEvents(box, { events, prompt, per = 4 }) {
     const { kb, view, close } = stage(box, ui, events, rangeFor(events.flatMap(all)), per);
     const c = coach();
     box.insertBefore(c.el, kb.el);
+    const fix = fixer(events.length);
     let i = 0,
       wrong = 0,
+      slipped = false,
       need = [],
       got = [];
     const names = (ms) => ms.map((m) => PRETTY[mod12(m)]).join(' ');
     const show = () => {
+      slipped = false;
       need = events[i] ? all(events[i]) : [];
       got = [];
       kb.target(need);
@@ -172,7 +176,8 @@ export function playEvents(box, { events, prompt, per = 4 }) {
       if (k < 0) {
         // a note of this chord played twice is not a mistake
         if (all(events[i]).some((n) => mod12(n) === mod12(m))) return;
-        wrong++;
+        if (!fix.on) wrong++;
+        slipped = true;
         game.recordNote(mod12(need[0]), false);
         kb.flash(m, 'miss');
         view.wrong(m);
@@ -185,9 +190,11 @@ export function playEvents(box, { events, prompt, per = 4 }) {
       if (need.length) return;
       c.hit(events[i].beats, got);
       view.mark(i, true);
-      i++;
+      const to = fix.next(i, slipped);
+      i = to.i;
+      if (to.loop) view.unmark();
       show();
-      if (i < events.length) return feedback(fb, '', '');
+      if (i < events.length) return feedback(fb, to.say || '', to.loop ? 'hint' : 'good');
       const accuracy = events.length / (events.length + wrong);
       const advice = c.advice(accuracy);
       c.say(advice);

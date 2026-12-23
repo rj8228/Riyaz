@@ -1,6 +1,7 @@
 import { h, add, clock, toast } from '../core/ui.js';
 import * as store from '../core/store.js';
 import { UNITS, nextLesson } from '../data/lessons.js';
+import { nextPiece } from './book.js';
 import { todaysPlan, unlockedSongs } from './plan.js';
 import { parseChord } from '../core/theory.js';
 import * as game from '../core/game.js';
@@ -31,6 +32,7 @@ export function render(view) {
       ),
       h('ol.steps', plan.steps.map((st, i) => h('li' + (i === 1 && !doneToday ? '.now' : doneToday ? '.done' : ''), h('span.t', `${i + 1} · ${st.mins} min`), h('b', st.name), h('span.small.muted', st.desc))))
     ),
+    s.instrument === 'piano' ? courseCard() : null,
     h('div.grid',
       levelCard(),
       playCard(),
@@ -40,6 +42,16 @@ export function render(view) {
       clockCard(lesson),
       songsCard(),
       badgesCard()
+    )
+  );
+}
+
+function courseCard() {
+  const p = nextPiece();
+  return h('section.card',
+    h('div.row.between',
+      h('div', h('div.eyebrow', 'Classical course'), h('h3', p.title), h('p.muted.small', p.focus)),
+      h('div.row', h('a.btn.sm', { href: '#/read' }, 'Sight-reading'), h('a.btn.sm.primary', { href: `#/piece/${p.id}` }, 'Play it'))
     )
   );
 }

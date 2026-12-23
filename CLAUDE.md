@@ -20,7 +20,7 @@ Riyaz (Hindi/Urdu for daily music practice) is an app for teaching yourself pian
 
 ## Code map
 - `index.html`, `css/app.css`: shell and styles (dark practice-room look, saffron accent, Space Grotesk + Inter).
-- `js/main.js`: hash router (`#/`, `#/session`, `#/path`, `#/lesson/:id`, `#/clock`, `#/play`, `#/songs`, `#/song/:id`, `#/games`, `#/games/:id`, `#/jam`, `#/voice`, `#/uke`, `#/mix`, `#/settings`), nav per instrument, level chip, device status.
+- `js/main.js`: hash router (`#/`, `#/session`, `#/path`, `#/lesson/:id`, `#/clock`, `#/play`, `#/songs`, `#/song/:id`, `#/games`, `#/games/:id`, `#/jam`, `#/voice`, `#/uke`, `#/mix`, `#/settings`, `#/book`, `#/piece/:id`, `#/read`), nav per instrument, level chip, device status.
 - `js/core/`: `theory.js` (Z12 notes, chords, scales, Camelot), `audio.js` (Web Audio synth, uke pluck, BeatClock), `input.js` (Web MIDI, QWERTY, on-screen, `waitFor`), `mic.js` (YIN pitch, onset detection), `store.js` (localStorage, streak, Leitner reviews), `ui.js` (DOM helper `h`, keyboard, clock, uke diagram, pitch trace), `sheet.js` (ChordPro / chords-over-lyrics, LRCLIB), `spotify.js` (PKCE), `analysis.js` (BPM, key via Krumhansl), `game.js` (XP, levels, daily goal, stars, badges, high scores, weak-spot stats), `fx.js` (confetti, pops, reward sounds), `scope.js` (what to stop when the user leaves a screen: `onLeave`, `whileHere`), `band.js` (synth drums/bass/pad backing band with grooves: pop, ballad, funk, Bollywood 6/8).
 - `js/data/`: `lessons.js` (units 1–3, warmups), `songs.js` (built-in songs and the test-song templates), `ukulele.js` (shapes, strum patterns, ladder).
 - `js/screens/`: one module per screen; `exercises.js` holds the shared step runners (hear, find, seq, chord, changes, ear).
@@ -33,6 +33,12 @@ Riyaz (Hindi/Urdu for daily music practice) is an app for teaching yourself pian
 - `js/core/notes.js`: `noteView(kb, events, { per })` draws sheet music and falling notes from one event list (`{ notes, lh, beats, label }`), with remembered show/hide toggles (`settings.notes`). `at(i)` waits on an event, `follow(fn)` moves with a clock.
 - `js/core/coach.js`: rule-based live feedback on timing, fingers landing together and quiet fingers.
 - `screens/warmup.js` + `LADDER` in `lessons.js`: 8 pieces in a row that get harder. Clefs and noteheads: `js/data/glyphs.js` (Bravura, OFL).
+
+## Classical course (v1.3)
+- `books/`: Beyer Op. 101 complete (numbered pieces, finger exercises, scales) and 9 classics as MusicXML; sources and licences in `books/README.md`. The repo is public, so only add public-domain or openly licensed scores, never a modern method book.
+- `js/data/book.js`: chapters, pieces and `COURSES` (add a modern-styles course beside `classical`). `js/core/score.js`: `readScore` (own MusicXML reader: repeats, ties, grace notes, teacher part), `stepsOf`, `drawScore` (OpenSheetMusicDisplay in `js/vendor/`).
+- Screens: `book.js` (`#/book`), `piece.js` (`#/piece/:id`: right hand, left hand, together, in time), `read.js` (`#/read`, sight-reading trainer, 11 levels).
+- **Raj's rule: correct mistakes immediately, so they never become habits.** `js/core/fix.js`: after a wrong note, go back two notes and play that bit cleanly twice (6 tries at most). In time, stop at the end of the bar, fix the bar, restart from it; the same bar twice drops the speed 10%. Used by pieces, lessons, warm-ups and songs; on/off in `settings.notes.fix`. Posture and hand tension are Raj's own job, not the app's.
 
 ## Fun & fast-learning layer (v1.1)
 - Games (`screens/games.js`): Note Rain (falling notes, combos, lives, speeds up every 10 in a row), Chord Rush (60 s, pool = learned chords), Echo (Simon-style, keys go dark from 5 notes), Ear Duel (intervals + major/minor, streaks), Clock Spin (name the triad shape).

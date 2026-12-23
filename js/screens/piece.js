@@ -1,0 +1,455 @@
+// One piece from a course, practised the classical way: each hand alone, hands together
+// at your own pace, then in time. Moving on never needs a click.
+import { h, add, clear, keyboard } from '../core/ui.js';
+import * as store from '../core/store.js';
+import * as audio from '../core/audio.js';
+import * as input from '../core/input.js';
+import * as game from '../core/game.js';
+import { PIECES, CHAPTERS, ROAD, pieceById } from '../data/book.js';
+import { readScore, stepsOf, drawScore } from '../core/score.js';
+import { lane, reveal } from '../core/notes.js';
+import { coach } from '../core/coach.js';
+import { fixer, fixing } from '../core/fix.js';
+import { midiToName, PRETTY, mod12 } from '../core/theory.js';
+import { onLeave, whileHere } from '../core/scope.js';
+import { confetti, sfx } from '../core/fx.js';
+
+const PASS = 0.8;
+const bookState = () => store.get().book;
+
+export async function render(view, [id]) {
+  const piece = pieceById(id) || ROAD[0];
+  store.update((s) => (s.book.at = piece.id));
+  const chapter = CHAPTERS[piece.chapter];
+  const list = piece.id.startsWith('scale-') ? PIECES.filter((p) => p.chapter === piece.chapter) : ROAD;
+  const next = list[list.findIndex((p) => p.id === piece.id) + 1];
+  const prev = list[list.findIndex((p) => p.id === piece.id) - 1];
+  add(view,
+    h('div.row.between',
+      h('div', h('div.eyebrow', `${chapter.title}${piece.composer ? ` · ${piece.composer}` : ''}`), h('h1', piece.title), h('p.lead', piece.focus)),
+      h('div.row', { style: { gap: '8px' } }, prev ? h('a.btn.sm', { href: `#/piece/${prev.id}` }, 'Previous') : null, next ? h('a.btn.sm', { href: `#/piece/${next.id}` }, 'Next') : null, h('a.btn.sm.ghost', { href: '#/book' }, 'All pieces'))
+    )
+  );
+  const loading = h('p.muted', 'Opening the music…');
+  view.appendChild(loading);
+  const res = await whileHere(fetch('books/' + piece.file));
+  if (!res.ok) throw new Error('This piece could not be loaded. Check your connection and reload.');
+  const xml = await whileHere(res.text());
+  const score = readScore(xml, { hand: piece.hand });
+  const sheet = await whileHere(drawScore(xml));
+  loading.remove();
+  return player(view, { piece, next, score, sheet });
+}
+
+function player(view, { piece, next, score, sheet }) {
+  const saved = () => bookState().pieces[piece.id] || {};
+  const save = (fn) => store.update((s) => fn((s.book.pieces[piece.id] ||= {})));
+  const hands = new Set(score.notes.map((n) => n.hand));
+  const STAGES = [
+    ...(hands.size > 1
+      ? [
+          { id: 'R', name: 'Right hand', hand: 'R', tip: 'Right hand only. The music waits for you, so look for the right note, not a fast one.' },
+          { id: 'L', name: 'Left hand', hand: 'L', tip: 'Left hand only. Say the note names out loud if it helps.' },
+        ]
+      : []),
+    { id: 'slow', name: hands.size > 1 ? 'Together' : 'Read it', tip: 'The music waits for you. Keep your eyes on the page, not on your hands.' },
+    { id: 'time', name: 'In time', timed: true, tip: 'Now with the beat. After a slip, finish the bar: we fix it there and then carry on.' },
+  ];
+  let stage = Math.min(saved().stage || 0, STAGES.length - 1);
+  let tempo = bookState().tempo;
+  const prefs = () => store.get().settings.notes;
+
+  const all = score.notes.filter((n) => !n.grace).map((n) => n.m);
+  const from = Math.min(...all),
+    to = Math.max(...all);
+  const kb = keyboard({ from: Math.max(21, Math.min(from - (from % 12), 60)), to: Math.min(108, Math.max(to + ((12 - (to % 12)) % 12), 72)), labels: prefs().names ? 'name' : 'none' });
+  kb.el.classList.add('dock');
+  const c = coach();
+  const fb = h('div.feedback');
+  const tip = h('p.muted');
+  const pills = h('div.pills');
+  const extra = h('div.row');
+
+  let steps = [],
+    i = 0,
+    need = [],
+    got = [],
+    wrong = 0,
+    slips = 0, // wrong notes on this step
+    clock = null,
+    offs = [],
+    pos = 0,
+    alive = true,
+    run = 0,
+    fix = null,
+    calm = 0, // until then, stray notes don't count: fingers run on after we jump back
+    timed = null; // the run in time, kept while a mistake in it is being fixed
+  const unit = 4 / score.beatType; // quarter notes per click
+  const wants = (n) => !STAGES[stage].hand || n.hand === STAGES[stage].hand;
+  const bpm = () => Math.max(20, Math.round((piece.bpm * tempo) / 100 / unit));
+
+  /* falling notes */
+  let falling = [];
+  const shortest = Math.min(...score.notes.filter((n) => !n.grace).map((n) => n.dur));
+  const fall = lane(kb, () => falling, () => pos, () => prefs().names, () => (shortest <= 0.5 ? 4 : shortest <= 1 ? 6 : 8));
+  kb.lane(fall.el);
+
+  const toggle = (key, name, after) => {
+    const b = h('button.toggle', { type: 'button', onclick: () => (store.update((s) => (s.settings.notes[key] = !s.settings.notes[key])), draw()) }, name);
+    const draw = () => (b.classList.toggle('on', prefs()[key]), b.setAttribute('aria-pressed', String(prefs()[key])), after(prefs()[key]));
+    setTimeout(draw);
+    return b;
+  };
+  const tools = h('div.toggles', { role: 'group', 'aria-label': 'What to show' },
+    toggle('staff', 'Sheet music', (on) => (sheet.el.classList.toggle('hidden', !on), on && sheet.render())),
+    toggle('fall', 'Falling notes', (on) => fall.el.classList.toggle('hidden', !on)),
+    toggle('lights', 'Key lights', () => light()),
+    toggle('names', 'Note names', (on) => kb.labels(on ? 'name' : 'none')),
+    toggle('fix', 'Fix mistakes now', () => {})
+  );
+
+  /** Light the keys to play, if wanted. After a slip they always light, as a hint. */
+  function light() {
+    const s = steps[i];
+    const show = s && !clock && (prefs().lights || slips > 0) ? need : s && clock && prefs().lights ? s.notes : [];
+    kb.target(show.filter((n) => n.hand === 'R').map((n) => n.m));
+    kb.target(show.filter((n) => n.hand === 'L').map((n) => n.m), { cls: 'target2' });
+  }
+  function setStage(k) {
+    stage = k;
+    begin();
+  }
+  function drawPills() {
+    clear(pills);
+    STAGES.forEach((s, k) => pills.appendChild(h('button.pill' + (k === stage ? '.on' : saved().done || k < (saved().stage || 0) ? '.done' : ''), { type: 'button', onclick: () => setStage(k) }, `${k + 1} · ${s.name}`)));
+    tip.textContent = STAGES[stage].tip;
+  }
+  function stop() {
+    run++;
+    clock?.stop();
+    clock = null;
+    offs.forEach((f) => f());
+    offs = [];
+    audio.allOff();
+  }
+  const say = (text, cls = '') => ((fb.textContent = text), (fb.className = 'feedback' + (cls ? ' ' + cls : '')));
+
+  /** Get this stage ready. Pieces that wait start at once; "in time" starts on the first notes. */
+  function begin(msg = '') {
+    stop();
+    drawPills();
+    clear(extra);
+    drawExtra();
+    const notes = score.notes.filter(wants);
+    steps = stepsOf(notes);
+    falling = notes.filter((n) => !n.grace).map((n) => ({ notes: n.hand === 'R' ? [n.m] : [], lh: n.hand === 'L' ? [n.m] : [], beat: n.t, beats: n.dur }));
+    i = wrong = slips = 0;
+    pos = steps[0].t;
+    sheet.clear();
+    c.reset();
+    fix = fixer(steps.length);
+    timed = null;
+    if (STAGES[stage].timed) {
+      load(0);
+      say(`${msg} Play ${names(steps[0].notes)} to start.`.trim(), 'hint');
+      offs.push(input.whenPlayed(steps[0].notes.map((n) => n.m), () => inTime(0)));
+    } else {
+      load(0);
+      say(msg, 'good');
+      offs.push(input.on('on', wait));
+    }
+  }
+  const names = (ns) => ns.map((n) => midiToName(n.m)).join(' ');
+  function load(k) {
+    i = k;
+    slips = 0;
+    got = [];
+    need = steps[k] ? [...steps[k].notes] : [];
+    sheet.at(steps[k]);
+    light();
+  }
+
+  /** The music waits for each step. */
+  function wait(m, v, t, source) {
+    const s = steps[i];
+    if (!s) return;
+    const k = need.findIndex((n) => n.m === m);
+    if (k >= 0) {
+      const [n] = need.splice(k, 1);
+      kb.flash(m, 'hit');
+      got.push({ m, v, t: performance.now(), midi: source === 'midi' });
+      if (!slips) sheet.mark(s, [n], 'ok');
+      if (need.length) return light();
+      c.hit(Math.max(0.125, s.dur), got);
+      const to = fix.next(i, slips > 0);
+      if (to.loop) (sheet.clear(), (pos = steps[to.i].t), (calm = performance.now() + 500));
+      if (to.fixed && timed) return resume();
+      load(to.i);
+      say(to.say || '', to.loop ? 'hint' : 'good');
+      if (i >= steps.length) finish(steps.length / (steps.length + wrong));
+      return;
+    }
+    // grace notes, and a note of this step played twice, are not mistakes
+    if (s.graces.includes(m) || s.notes.some((n) => n.m === m)) return;
+    if (performance.now() < calm) return;
+    if (!fix.on) wrong++;
+    slips++;
+    game.recordNote(mod12(need[0].m), false);
+    kb.flash(m, 'miss');
+    sheet.mark(s, need, 'miss');
+    const octave = need.find((n) => mod12(n.m) === mod12(m));
+    say(octave ? `Right note, wrong octave: go ${octave.m > m ? 'higher' : 'lower'}, to ${midiToName(octave.m)}.` : `That was ${midiToName(m)}. Look for ${names(need)}.`, 'bad');
+    light();
+  }
+
+  /** A slip in time: stop at the end of the bar, put it right, then pick the beat up again. */
+  function repair(k) {
+    const { from, to } = barOf(k);
+    stop();
+    timed.bars[from] = (timed.bars[from] || 0) + 1;
+    timed.from = from;
+    sheet.clear();
+    const go = fix.start(from, to);
+    calm = performance.now() + 900;
+    pos = steps[from].t;
+    load(from);
+    say(`${timed.why} ${go.say}`, 'hint');
+    offs.push(input.on('on', wait));
+  }
+  function resume() {
+    const { from } = timed;
+    if (timed.bars[from] > 1 && tempo > 45) setTempo(tempo - 10); // the same bar twice: ease off
+    stop();
+    pos = steps[from].t;
+    load(from);
+    say(`Fixed. Now in time, from this bar. Play ${names(steps[from].notes)} to start.`, 'good');
+    offs.push(input.whenPlayed(steps[from].notes.map((n) => n.m), () => inTime(from)));
+  }
+  const barLength = score.beats * unit;
+  const barStart = (t) => Math.floor((t + score.pickup) / barLength + 1e-6) * barLength - score.pickup;
+  /** The steps in the same bar as step k. */
+  function barOf(k) {
+    const a = barStart(steps[k].t);
+    const from = steps.findIndex((s) => s.t >= a - 1e-6);
+    let to = k;
+    while (steps[to + 1] && steps[to + 1].t < a + barLength - 1e-6) to++;
+    // a single long note is no practice: borrow the one before
+    return { from: from === to ? Math.max(0, from - 1) : from, to };
+  }
+
+  /** With the click, and the teacher's part if the piece has one. Starts at the bar of step `first`. */
+  function inTime(first = 0) {
+    stop();
+    const my = run;
+    audio.audioCtx();
+    c.reset();
+    sheet.clear();
+    const spq = 60 / (bpm() * unit); // seconds per quarter note
+    // `first tries` count towards the score; replays after a fix do not
+    timed ||= { hits: new Map(), extra: 0, bars: {}, from: 0, why: '' };
+    const state = steps.map((s) => ({ t: s.t, left: [...s.notes], hit: 0, got: [] }));
+    const total = steps.reduce((a, s) => a + s.notes.length, 0);
+    let from = first,
+      mistake = null; // { k, end }: the step that went wrong, and when its bar ends
+    const slip = (k, why) => {
+      if (mistake || !fixing()) return;
+      timed.why = why;
+      mistake = { k, end: barStart(steps[k].t) + barLength };
+    };
+    load(first);
+    pos = steps[first].t;
+    const base = barStart(steps[first].t);
+    const lead = score.beats;
+    clock = new audio.BeatClock({
+      bpm: bpm(),
+      beatsPerBar: score.beats,
+      onBeat: (b, at) => {
+        if (my !== run) return;
+        if (b < 0) return say(`Count-in ${-b}`, 'hint');
+        if (b === 0) say('');
+        const q0 = b * unit + base,
+          q1 = q0 + unit;
+        if (bookState().teacher !== false) for (const n of score.teacher) if (n.t >= q0 - 1e-6 && n.t < q1 - 1e-6) audio.play(n.m, { when: at + (n.t - q0) * spq, dur: n.dur * spq * 0.95, velocity: 48 });
+      },
+    });
+    clock.start(lead);
+    const beatNow = () => (clock?.pos == null ? null : clock.pos * unit + base);
+    const slack = Math.min(0.3, Math.max(0.16, spq * 0.4)); // seconds early or late that still count
+    offs.push(
+      input.on('on', (m, v, t, source) => {
+        const q = beatNow();
+        if (q == null || q < steps[first].t - 0.5) return;
+        let best = null;
+        for (const s of state.slice(first)) {
+          const d = Math.abs(s.t - q) * spq;
+          if (d <= slack && s.left.some((n) => n.m === m) && (!best || d < best.d)) best = { s, d };
+        }
+        if (!best) {
+          if (steps.some((s) => Math.abs(s.t - q) * spq < slack * 1.5 && (s.graces.includes(m) || s.notes.some((n) => n.m === m)))) return;
+          timed.extra++;
+          kb.flash(m, 'miss');
+          let near = first;
+          state.forEach((s, k) => k >= first && Math.abs(s.t - q) < Math.abs(state[near].t - q) && (near = k));
+          say(`That was ${midiToName(m)}. The page says ${names(steps[near].notes)}.`, 'bad');
+          return slip(near, `You played ${midiToName(m)} instead of ${names(steps[near].notes)}.`);
+        }
+        const { s } = best;
+        const [n] = s.left.splice(s.left.findIndex((x) => x.m === m), 1);
+        s.hit++;
+        s.got.push({ m, v, t: performance.now(), midi: source === 'midi' });
+        kb.flash(m, 'hit');
+        const step = steps[state.indexOf(s)];
+        sheet.mark(step, [n], 'ok');
+        if (!s.left.length) c.hit(Math.max(0.125, step.dur), s.got);
+        // which side of the beat, said straight away
+        const off = (q - s.t) * spq;
+        if (Math.abs(off) > slack * 0.55) say(off < 0 ? 'A little early.' : 'A little late.', 'hint');
+        else if (fb.textContent.startsWith('A little')) say('On the beat.', 'good');
+        if (n.dur >= 2) holding.set(m, { q, n });
+      }),
+      input.on('off', (m) => {
+        const x = holding.get(m);
+        holding.delete(m);
+        const q = beatNow();
+        if (x && q != null && q - x.q < x.n.dur * 0.55) say(`Hold ${midiToName(m)} longer: ${+(x.n.dur / unit).toFixed(1)} beats.`, 'hint');
+      })
+    );
+    const last = steps.at(-1);
+    const holding = new Map(); // long notes being held
+    (function tick() {
+      if (my !== run || !alive) return;
+      const q = beatNow();
+      if (q != null) {
+        pos = q;
+        let k = i;
+        while (steps[k + 1] && steps[k + 1].t <= q + 0.02) k++;
+        if (k !== i) load(k);
+        while (state[from] && (q - state[from].t) * spq > slack) {
+          const s = state[from];
+          if (!timed.hits.has(from)) timed.hits.set(from, s.hit);
+          if (s.left.length) {
+            sheet.mark(steps[from], s.left, 'miss');
+            slip(from, `You missed ${names(s.left)}.`);
+          }
+          from++;
+        }
+        if (mistake && q >= Math.min(mistake.end, last.t + last.dur) && from > mistake.k) return repair(mistake.k);
+        if (q > last.t + Math.max(last.dur, 1) && from >= state.length) {
+          const hits = [...timed.hits.values()].reduce((a, x) => a + x, 0);
+          return finish(hits / (total + timed.extra * 0.5));
+        }
+      }
+      requestAnimationFrame(tick);
+    })();
+  }
+
+  function finish(accuracy) {
+    stop();
+    const my = run;
+    const s = STAGES[stage];
+    const pct = Math.round(accuracy * 100);
+    const good = accuracy >= PASS;
+    c.say(c.advice(accuracy));
+    game.award(6 + Math.round(accuracy * 10), s.name.toLowerCase());
+    sfx(good ? 'great' : 'good');
+    if (s.timed) save((p) => (p.best = Math.max(p.best || 0, pct)));
+    const soon = (fn, ms = 1300) => {
+      const timer = setTimeout(() => my === run && alive && fn(), ms);
+      offs.push(() => clearTimeout(timer));
+    };
+    if (!good) {
+      say(`${pct}% right. Once more, slowly.`, 'hint');
+      if (s.timed && tempo > 45) setTempo(tempo - 10);
+      return soon(() => begin(s.timed ? `${pct}% in time. A little slower now.` : 'Once more, slowly.'), 1800);
+    }
+    if (!s.timed) {
+      save((p) => (p.stage = Math.max(p.stage || 0, stage + 1)));
+      say(`${pct}% right. Next: ${STAGES[stage + 1].name}.`, 'good');
+      return soon(() => (stage++, begin()));
+    }
+    const first = !saved().done;
+    save((p) => ((p.done = store.today()), (p.stage = STAGES.length - 1)));
+    if (first) (confetti(90), game.award(30, 'piece learned'));
+    say(`${pct}% in time. ${first ? 'You have learned this piece.' : 'Lovely.'}`, 'good');
+    if (!next) return;
+    // on to the next piece, without a click
+    let left = 10;
+    clear(extra);
+    const line = h('span');
+    const go = () => (location.hash = `#/piece/${next.id}`);
+    const tell = () => (line.textContent = `Next: ${next.title}. Play any key, or wait ${left} s.`);
+    tell();
+    const timer = setInterval(() => (--left <= 0 ? go() : tell()), 1000);
+    const at = performance.now() + 1500;
+    offs.push(() => clearInterval(timer), input.on('on', () => performance.now() > at && go()));
+    extra.append(line, h('button.btn.sm', { type: 'button', onclick: () => begin() }, 'Stay on this piece'));
+  }
+
+  function hear() {
+    begin();
+    offs.forEach((f) => f());
+    offs = [];
+    const my = run;
+    const spq = 60 / (bpm() * unit);
+    const t0 = audio.now() + 0.2;
+    const notes = score.notes.filter((n) => !n.grace && wants(n));
+    [...notes.map((n) => [n, 78]), ...score.teacher.map((n) => [n, 45])].forEach(([n, velocity]) => audio.play(n.m, { when: t0 + n.t * spq, dur: n.dur * spq * 0.95, velocity }));
+    say('Listen, and follow the notes with your eyes. Play any key to stop.', 'hint');
+    offs.push(input.on('on', () => begin()));
+    (function tick() {
+      if (my !== run || !alive) return;
+      const q = (audio.now() - t0) / spq;
+      pos = Math.max(q, steps[0].t - 1);
+      let k = i;
+      while (steps[k + 1] && steps[k + 1].t <= q) k++;
+      if (k !== i) load(k);
+      if (q > score.length + 0.5) return begin('Your turn.');
+      requestAnimationFrame(tick);
+    })();
+  }
+
+  const tempoLbl = h('span.small.muted');
+  function setTempo(v) {
+    tempo = Math.max(30, Math.min(120, v));
+    store.update((s) => (s.book.tempo = tempo));
+    tempoLbl.textContent = `Speed ${tempo}%`;
+  }
+  function drawExtra() {
+    const change = (d) => () => (setTempo(tempo + d), begin());
+    add(extra,
+      h('button.btn.sm', { type: 'button', onclick: hear }, 'Hear it'),
+      h('button.btn.sm', { type: 'button', onclick: () => begin() }, 'Start again'),
+      h('button.btn.sm', { type: 'button', 'aria-label': 'Slower', onclick: change(-10) }, 'Slower'),
+      tempoLbl,
+      h('button.btn.sm', { type: 'button', 'aria-label': 'Faster', onclick: change(10) }, 'Faster'),
+      score.teacher.length ? h('label.check', h('input', { type: 'checkbox', checked: bookState().teacher !== false, onchange: (e) => store.update((s) => (s.book.teacher = e.target.checked)) }), 'Teacher plays along') : null
+    );
+  }
+  setTempo(tempo);
+
+  add(view, h('div.row.between', pills, tools), tip, h('div.row.between', fb, extra), sheet.el, c.el, kb.el, piece.credit ? h('p.small.muted', piece.credit) : null);
+  sheet.render();
+  begin();
+  reveal(fb, kb);
+
+  // glide to the next notes while waiting; the clock moves things in time
+  let before = performance.now();
+  (function frame() {
+    if (!alive) return;
+    const t = performance.now();
+    const dt = Math.min(0.1, (t - before) / 1000);
+    before = t;
+    if (!clock && (!STAGES[stage].timed || fix.on) && steps[i] && pos < steps[i].t) pos += (steps[i].t - pos) * (1 - Math.exp(-dt * 13));
+    fall.draw();
+    requestAnimationFrame(frame);
+  })();
+  const close = () => {
+    if (!alive) return;
+    alive = false;
+    stop();
+    sheet.destroy();
+    kb.destroy();
+  };
+  onLeave(close);
+  return close;
+}

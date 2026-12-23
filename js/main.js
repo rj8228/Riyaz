@@ -23,6 +23,9 @@ const ROUTES = {
   settings: () => import('./screens/settings.js'),
   games: () => import('./screens/games.js'),
   jam: () => import('./screens/jam.js'),
+  book: () => import('./screens/book.js'),
+  piece: () => import('./screens/piece.js'),
+  read: () => import('./screens/read.js'),
   warmup: () => import('./screens/warmup.js'),
 };
 
@@ -30,6 +33,8 @@ const NAV = {
   piano: [
     ['', 'Today'],
     ['warmup', 'Warm-up'],
+    ['book', 'Classical course'],
+    ['read', 'Sight-reading'],
     ['path', 'Path & lessons'],
     ['clock', 'Theory clock'],
     ['songs', 'Songs'],
@@ -80,7 +85,7 @@ const ICONS = {
   More: 'M5 7h14M5 12h14M5 17h14',
 };
 // pages that live under another tab
-const PARENT = { session: '', lesson: 'path', song: 'songs' };
+const PARENT = { session: '', lesson: 'path', song: 'songs', piece: 'book' };
 
 const view = document.getElementById('view');
 const tabBar = document.querySelector('.tabs');
@@ -106,7 +111,7 @@ function drawNav() {
   const cur = location.hash.replace(/^#\/?/, '').split('/')[0];
   for (const n of NAV[inst]) {
     if (n === '-') links.appendChild(h('div.sep'));
-    else links.appendChild(h('a' + (n[0] === cur ? '.on' : '') + (TABS[inst].some(([id]) => id === n[0]) ? '.in-tabs' : ''), { href: '#/' + n[0] }, n[1]));
+    else links.appendChild(h('a' + (n[0] === (PARENT[cur] || cur) ? '.on' : '') + (TABS[inst].some(([id]) => id === n[0]) ? '.in-tabs' : ''), { href: '#/' + n[0] }, n[1]));
   }
 }
 

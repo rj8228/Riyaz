@@ -266,6 +266,23 @@ details summary { cursor: pointer; color: var(--soft); }
 .song-side { grid-area: 1 / 2 / 3 / 3; display: flex; flex-direction: column; gap: 18px; min-width: 0; }
 .song-side .sheet { flex: none; max-height: 46vh; }
 
+/* ---- the classical course ---- */
+.paper { background: #fff; border-radius: 12px; max-height: clamp(210px, 36vh, 420px); overflow: auto; padding: 6px 10px; }
+.paper-page { position: relative; }
+.paper-now { position: absolute; width: 30px; border-radius: 8px; background: #f8c980; opacity: 0.55; mix-blend-mode: multiply; pointer-events: none; }
+.paper .ok, .paper .ok * { fill: #0f7d6e !important; stroke: #0f7d6e !important; }
+.paper .miss, .paper .miss * { fill: #c2402d !important; stroke: #c2402d !important; }
+.chapter { gap: 0; }
+.chapter[open] { gap: 14px; }
+.chapter summary { display: flex; justify-content: space-between; align-items: center; gap: 12px; color: var(--text); list-style: none; }
+.chapter summary::-webkit-details-marker { display: none; }
+.chapter summary > span:first-child { display: flex; flex-direction: column; gap: 2px; }
+.pieces { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 10px; }
+.piece { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 12px; background: var(--panel2); border: 1px solid transparent; color: var(--text); }
+.piece:hover { border-color: var(--line2); color: var(--text); }
+.piece.now { border-color: var(--saffron); background: var(--saffron-bg); }
+.piece.done { background: var(--teal-bg); }
+
 /* ---- phones and small tablets ---- */
 @media (max-width: 820px) {
   :root { --tabs: calc(60px + env(safe-area-inset-bottom)); }
@@ -314,6 +331,8 @@ details summary { cursor: pointer; color: var(--soft); }
   .feedback { scroll-margin-top: 72px; }
   .kbd { height: 150px; }
   .lane { height: 110px; }
+  .dock .lane { height: 90px; }
+  .paper { max-height: 34vh; }
   .dock .kbd { height: 120px; }
   .song-grid { display: contents; } /* so the docked piano can stick to the whole page */
   .song-side .sheet { max-height: 34vh; }
