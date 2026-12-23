@@ -11,6 +11,7 @@ const defaults = () => ({
   lessonsDone: {}, // id → { at, accuracy }
   reviews: {}, // itemId → { box, due, label }
   sessions: [], // { date, minutes, steps, accuracy }
+  diary: [], // every practice session, piece by piece (core/log.js)
   songs: [], // user songs (chord sheets)
   songProgress: {}, // songId → { stage, level }
   streak: { count: 0, last: null },

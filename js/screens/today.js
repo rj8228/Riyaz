@@ -22,7 +22,7 @@ export function render(view) {
   add(view,
     h('header.row.between', { style: { alignItems: 'flex-end' } },
       h('div', h('div.muted', new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })), h('h1', `${greet}, Raj`)),
-      h('div.row', h('div.stat', h('b', String(store.streak())), h('span', 'day streak')), h('div.stat', h('b', { style: { color: 'var(--text)' } }, month >= 60 ? `${Math.floor(month / 60)}h ${month % 60}m` : `${month}m`), h('span', 'this month')))
+      h('div.row', store.get().diary.length ? h('a.btn.sm', { href: '#/progress' }, 'Compare sessions') : null, h('div.stat', h('b', String(store.streak())), h('span', 'day streak')), h('div.stat', h('b', { style: { color: 'var(--text)' } }, month >= 60 ? `${Math.floor(month / 60)}h ${month % 60}m` : `${month}m`), h('span', 'this month')))
     ),
     first ? h('div.banner', 'Welcome! Plug in your MIDI keyboard (Chrome or Edge), or use the on-screen keys or computer keys A to L. Switch instrument at the top. Your progress stays on this device.') : null,
     h('section.card.hero',

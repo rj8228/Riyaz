@@ -3,6 +3,7 @@
 import { h, add, keyboard } from '../core/ui.js';
 import * as store from '../core/store.js';
 import * as input from '../core/input.js';
+import * as log from '../core/log.js';
 import * as game from '../core/game.js';
 import { staff, reveal } from '../core/notes.js';
 import { midiToName, mod12 } from '../core/theory.js';
@@ -91,7 +92,7 @@ export function render(view) {
     if (k < 0) {
       if (all.includes(m)) return;
       wrong++;
-      slips++;
+      if (++slips === 1) log.slip(need[0], m);
       kb.flash(m, 'miss');
       paper.wrong(m);
       const same = need.find((n) => mod12(n) === mod12(m));
@@ -106,6 +107,7 @@ export function render(view) {
     const sec = Math.min(8, (performance.now() - since) / 1000) + slips * 2;
     times.push(sec);
     store.update((s) => all.forEach((n) => (s.reading.slow[n] = (s.reading.slow[n] ?? 2) * 0.7 + sec * 0.3)));
+    if (!slips) log.hit();
     paper.mark(i, !slips);
     fb.textContent = '';
     i++;

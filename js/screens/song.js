@@ -11,6 +11,7 @@ import { BUILT_IN, parseMelody } from '../data/songs.js';
 import { parseChord, voiceChord, bassNote, mod12, PRETTY, transposeChord, pc, scalePcs } from '../core/theory.js';
 import { Band } from '../core/band.js';
 import { noteView, reveal } from '../core/notes.js';
+import * as log from '../core/log.js';
 import { coach } from '../core/coach.js';
 import { fixer } from '../core/fix.js';
 import * as game from '../core/game.js';
@@ -294,6 +295,7 @@ function singMode(body, song) {
         if (my !== runId) return;
         notes.mark(i, r.ok);
         if (r.ok) {
+          if (!slipped) log.hit();
           listen.hit(1, struck.splice(0));
           const to = fix.next(i, slipped);
           slipped = false;
@@ -301,6 +303,7 @@ function singMode(body, song) {
           if (to.loop) notes.unmark();
           i = to.i - 1;
         } else {
+          if (!slipped) log.slip(voiceChord(list[i])[0]);
           slipped = true;
           struck.length = 0;
           r.played.filter((m) => !parseChord(list[i]).pcs.includes(mod12(m))).forEach((m) => (kb.flash(m, 'miss'), notes.wrong(m)));
@@ -332,7 +335,10 @@ function singMode(body, song) {
           return;
         }
         const barN = Math.floor(b / per);
-        if (barN >= list.length) return finish(judged ? hits / judged : 1);
+        if (barN >= list.length) {
+          for (let k = hits; k < judged; k++) log.slip(voiceChord(list[0])[0]); // chords that never came
+          return finish(judged ? hits / judged : 1);
+        }
         const c = list[barN];
         if (b % per === 0) {
           fb.textContent = `${c}${list[barN + 1] ? `, then ${list[barN + 1]}` : ''}`;
@@ -362,6 +368,7 @@ function singMode(body, song) {
           notes.mark(beat / per, true);
           listen.hit(per, struck.filter((x) => performance.now() - x.t < 350 && want.includes(mod12(x.m))));
           const ms = Math.round(off * 1000);
+          log.hit(ms);
           handsMeter.textContent = `Hands: ${hits} of ${judged} on time · last ${Math.abs(ms) < 90 ? 'on the beat' : ms < 0 ? -ms + ' ms early' : ms + ' ms late'}`;
           handsMeter.style.color = Math.abs(ms) < 150 ? 'var(--teal)' : 'var(--saffron)';
         }
@@ -585,6 +592,7 @@ function instrMode(body, song) {
           else if (mod12(m) === mod12(needRH) && m >= 55) gotRH = true;
           else {
             if (!fix.on) wrong++;
+            if (!slipped) log.slip(needRH, m);
             slipped = true;
             missAt[i] = (missAt[i] || 0) + 1;
             game.recordNote(mod12(needRH), false);
@@ -597,6 +605,7 @@ function instrMode(body, song) {
           }
           if (gotRH && gotLH.size >= needLH.size) {
             fb.textContent = '';
+            if (!slipped) log.hit();
             if (struck.length) listen.hit(e.beats, struck);
             notes.mark(i, true);
             stopWaiting();

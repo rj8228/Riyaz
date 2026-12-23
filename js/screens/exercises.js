@@ -8,6 +8,7 @@ import * as game from '../core/game.js';
 import { sfx, pop } from '../core/fx.js';
 import { onLeave, whileHere } from '../core/scope.js';
 import { noteView, reveal } from '../core/notes.js';
+import * as log from '../core/log.js';
 import { coach } from '../core/coach.js';
 import { fixer } from '../core/fix.js';
 
@@ -177,6 +178,7 @@ export function playEvents(box, { events, prompt, per = 4 }) {
         // a note of this chord played twice is not a mistake
         if (all(events[i]).some((n) => mod12(n) === mod12(m))) return;
         if (!fix.on) wrong++;
+        if (!slipped) log.slip(need[0], m);
         slipped = true;
         game.recordNote(mod12(need[0]), false);
         kb.flash(m, 'miss');
@@ -188,6 +190,7 @@ export function playEvents(box, { events, prompt, per = 4 }) {
       need.splice(k, 1);
       got.push({ m, v, t: performance.now(), midi: source === 'midi' });
       if (need.length) return;
+      if (!slipped) log.hit();
       c.hit(events[i].beats, got);
       view.mark(i, true);
       const to = fix.next(i, slipped);

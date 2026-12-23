@@ -46,6 +46,12 @@ Riyaz (Hindi/Urdu for daily music practice) is an app for teaching yourself pian
 - Challenge (`settings.notes.hard`): straight to In time, no lit keys or names, tighter timing, 90% to pass, up to 120% speed. A run of 95%+ raises the speed 10%.
 - `level.js` (`#/level`): plays 8-bar openings until one is under 80%, then sets `book.from`, where the course carries on.
 
+## Progress (v1.5)
+- `js/core/log.js` keeps the diary (`store.diary`): one record per piece per session; ten minutes without a note starts a new session. Screens call `log.hit(msFromBeat?)`, `log.slip(want, played?)` once per slip, and `log.result(pct, tempo)`.
+- `js/screens/progress.js` (`#/progress`): latest session against the one before, charts, every session, and each piece's first try and latest. Games, Jam and singing are not in the diary.
+- Data lives in localStorage of one browser. The window Claude opens on Raj's Mac is a separate browser profile from Raj's own Chrome, so their data differ; move it with Download backup and Restore.
+- The app never slows a piece below 70% by itself (`SLOWEST` in `piece.js`): Raj finds slower too slow. The − button still can.
+
 ## Fun & fast-learning layer (v1.1)
 - Games (`screens/games.js`): Note Rain (falling notes, combos, lives, speeds up every 10 in a row), Chord Rush (60 s, pool = learned chords), Echo (Simon-style, keys go dark from 5 notes), Ear Duel (intervals + major/minor, streaks), Clock Spin (name the triad shape).
 - Jam (`screens/jam.js`): band loops a progression, scale keys glow gold and chord tones teal, rotating challenges every 4 bars.

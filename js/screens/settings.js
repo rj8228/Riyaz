@@ -3,6 +3,7 @@ import * as store from '../core/store.js';
 import * as audio from '../core/audio.js';
 import * as input from '../core/input.js';
 import * as spotify from '../core/spotify.js';
+import { download } from './progress.js';
 import { midiToName } from '../core/theory.js';
 
 export function render(view) {
@@ -44,7 +45,7 @@ export function render(view) {
       h('h3', 'Your progress'),
       h('p.muted', `${Object.keys(s.lessonsDone).length} lessons done · ${s.sessions.length} sessions · ${s.songs.length} songs of your own. Saved in this browser only.`),
       h('div.row',
-        h('button.btn.sm', { type: 'button', onclick: () => { const a = h('a', { href: URL.createObjectURL(new Blob([store.exportJson()], { type: 'application/json' })), download: `riyaz-backup-${store.today()}.json` }); a.click(); } }, 'Download backup'),
+        h('button.btn.sm', { type: 'button', onclick: download }, 'Download backup'),
         h('button.btn.sm', { type: 'button', onclick: () => file.click() }, 'Restore from backup'),
         file,
         h('button.btn.sm.ghost', { type: 'button', onclick: () => { if (Date.now() - resetArmed < 3000) { store.reset(); location.hash = '#/'; location.reload(); } else { resetArmed = Date.now(); toast('Press again to erase all progress'); } } }, 'Reset everything')

@@ -8,12 +8,14 @@ import * as game from '../core/game.js';
 import { PIECES, CHAPTERS, ROAD, pieceById } from '../data/book.js';
 import { readScore, stepsOf, drawScore } from '../core/score.js';
 import { lane, reveal } from '../core/notes.js';
+import * as log from '../core/log.js';
 import { coach } from '../core/coach.js';
 import { fixer, fixing } from '../core/fix.js';
 import { midiToName, PRETTY, mod12 } from '../core/theory.js';
 import { onLeave, whileHere } from '../core/scope.js';
 import { confetti, pop, sfx } from '../core/fx.js';
 
+const SLOWEST = 70; // %; the − button can still go lower
 const bookState = () => store.get().book;
 
 export async function render(view, [id]) {
@@ -235,7 +237,7 @@ function player(view, { piece, next, score, sheet, heading, probe }) {
       const [n] = need.splice(k, 1);
       kb.flash(m, 'hit');
       judge(n, slips ? 'miss' : 'hit');
-      if (!slips) count(true);
+      if (!slips) count(true), log.hit();
       got.push({ m, v, t: performance.now(), midi: source === 'midi' });
       if (!slips) sheet.mark(s, [n], 'ok');
       if (need.length) return light();
@@ -252,7 +254,7 @@ function player(view, { piece, next, score, sheet, heading, probe }) {
     if (s.graces.includes(m) || s.notes.some((n) => n.m === m)) return;
     if (performance.now() < calm) return;
     if (!fix.on) wrong++;
-    slips++;
+    if (++slips === 1) log.slip(need[0].m, m);
     game.recordNote(mod12(need[0].m), false);
     missed(i, m, `✕ ${PRETTY[mod12(m)]}`);
     need.forEach((n) => judge(n, 'miss'));
@@ -285,7 +287,7 @@ function player(view, { piece, next, score, sheet, heading, probe }) {
   }
   function resume() {
     const { from } = timed;
-    if (timed.bars[from] > 1 && tempo > 45) setTempo(tempo - 10); // the same bar twice: ease off
+    if (timed.bars[from] > 1) ease(); // the same bar twice
     stop();
     forget(from);
     pos = steps[from].t;
@@ -361,6 +363,8 @@ function player(view, { piece, next, score, sheet, heading, probe }) {
           let near = first;
           state.forEach((s, k) => k >= first && Math.abs(s.t - q) < Math.abs(state[near].t - q) && (near = k));
           missed(near, m, `✕ ${PRETTY[mod12(m)]}`);
+          if (!state[near].bad) log.slip(steps[near].notes[0].m, m);
+          state[near].bad = true;
           say(`That was ${midiToName(m)}. The page says ${names(steps[near].notes)}.`, 'bad');
           return slip(near, `You played ${midiToName(m)} instead of ${names(steps[near].notes)}.`);
         }
@@ -376,6 +380,7 @@ function player(view, { piece, next, score, sheet, heading, probe }) {
         if (!s.left.length) c.hit(Math.max(0.125, step.dur), s.got);
         // which side of the beat, said straight away
         const off = (q - s.t) * spq;
+        log.hit(off * 1000);
         const tight = Math.abs(off) < slack * 0.4;
         fall.say(m, tight ? 'Perfect' : off < 0 ? 'Early' : 'Late', tight ? 'good' : 'off');
         if (!tight) say(off < 0 ? 'A little early.' : 'A little late.', 'hint');
@@ -407,6 +412,7 @@ function player(view, { piece, next, score, sheet, heading, probe }) {
             s.left.forEach((n) => judge(n, 'miss'));
             s.left.forEach((n) => missed(from, n.m, `Missed ${PRETTY[mod12(n.m)]}`));
             say(`You missed ${names(s.left)}.`, 'bad');
+            if (!s.bad) log.slip(s.left[0].m);
             slip(from, `You missed ${names(s.left)}.`);
           }
           from++;
@@ -434,6 +440,7 @@ function player(view, { piece, next, score, sheet, heading, probe }) {
     c.say(c.advice(accuracy));
     game.award(6 + Math.round(accuracy * 10), s.name.toLowerCase());
     sfx(good ? 'great' : 'good');
+    if (s.timed) log.result(pct, tempo);
     if (s.timed) save((p) => (p.best = Math.max(p.best || 0, pct)));
     const soon = (fn, ms = 1300) => {
       const timer = setTimeout(() => my === run && alive && fn(), ms);
@@ -441,7 +448,7 @@ function player(view, { piece, next, score, sheet, heading, probe }) {
     };
     if (!good) {
       say(`${pct}% right. Once more, slowly.`, 'hint');
-      if (s.timed && tempo > 45) setTempo(tempo - 10);
+      if (s.timed) ease();
       return soon(() => begin(s.timed ? `${pct}% in time. A little slower now.` : 'Once more, slowly.'), 1800);
     }
     if (!s.timed) {
@@ -495,6 +502,8 @@ function player(view, { piece, next, score, sheet, heading, probe }) {
   }
 
   const tempoLbl = h('span.small.muted');
+  /** Slow down by itself, but not so far that the gaps between notes are hard to count. */
+  const ease = () => tempo > SLOWEST && setTempo(Math.max(SLOWEST, tempo - 10));
   function setTempo(v) {
     tempo = Math.max(30, Math.min(120, v));
     tempoLbl.textContent = `${tempo}%`;
