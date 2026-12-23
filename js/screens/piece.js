@@ -68,6 +68,12 @@ function player(view, { piece, next, score, sheet, heading, probe }) {
     { id: 'slow', name: hands.size > 1 ? 'Together' : 'Read it', tip: 'The music waits for you. Keep your eyes on the page, not on your hands.' },
     { id: 'time', name: 'In time', timed: true, tip: 'Now with the beat. After a slip, finish the bar: we fix it there and then carry on.' },
   ];
+  const allSteps = stepsOf(score.notes);
+  for (const hand of hands) fingerHand(allSteps, hand);
+  const movesIn = (list, hand) => positions(list, hand).map((p, k, ps) => ({ ...p, hand, moved: k > 0 && thumbOf(p) !== thumbOf(ps[k - 1]), was: k > 0 ? thumbOf(ps[k - 1]) : null }));
+  // the steps where a hand moves, once for each printed bar; scales move all the time, so they get no drill
+  const moveSteps = [...new Map([...hands].flatMap((hand) => movesIn(allSteps, hand).filter((p) => p.moved).map((p) => [hand + allSteps[p.from].bar, p.from]))).values()];
+  if (moveSteps.length && moveSteps.length <= 10) STAGES.splice(-1, 0, { id: 'moves', name: 'Hand moves', moves: true, tip: 'Only the places where a hand moves. The music waits: look at the new keys, move, then play.' });
   if (probe) STAGES.splice(0, STAGES.length - 1);
   if (probe) STAGES[0].tip = 'Keep going if you slip. You need 80% to reach the next one.';
   // challenge: straight to playing in time, no lit keys or names, and less room for error
@@ -119,24 +125,27 @@ function player(view, { piece, next, score, sheet, heading, probe }) {
   let falling = [];
   const shortest = Math.min(...score.notes.filter((n) => !n.grace).map((n) => n.dur));
   const unit = 4 / score.beatType; // quarter notes per click
-  const fall = lane(kb, () => falling, () => pos, () => prefs().names, () => (shortest <= 0.5 ? 4 : shortest <= 1 ? 5 : 8), { bar: score.beats * unit, pickup: score.pickup, moving: () => !!clock, hands: () => showHands() });
+  const fall = lane(kb, () => falling, () => pos, () => prefs().names, () => (shortest <= 0.5 ? 4 : shortest <= 1 ? 5 : 8), { bar: score.beats * unit, pickup: score.pickup, moving: () => !!clock, hands: () => showHands(), shifts: () => shifts });
   kb.lane(fall.el);
 
   /* fingers */
-  for (const hand of hands) fingerHand(stepsOf(score.notes), hand);
-  let places = []; // { hand, from, to, keys, rest } for this stage
+  let places = [], // { hand, from, to, keys, rest, moved, was } for this stage
+    shifts = []; // the moves, as drawn among the falling notes
   const placeAt = (hand, k) => places.find((p) => p.hand === hand && p.to >= k);
   /** The hands themselves, over the keys: before the first note, and when a hand moves while the music waits. */
   function showHands() {
     if (clock || !prefs().fingers || got.length || !steps[i] || (hearing && i > 0)) return null;
-    const show = places.filter((p) => p === placeAt(p.hand, i) && (i === 0 || (p.from === i && p.moved)));
+    const show = places.filter((p) => p === placeAt(p.hand, i) && (i === 0 || (STAGES[stage].timed && !fix.on) || (p.from === i && p.moved)));
     return show.length ? show : null;
   }
   /** Numbers on the keys for where each hand is now, and a word when it is about to move. */
   function placeHands() {
     const on = prefs().fingers;
     const now = [...hands].map((x) => placeAt(x, i)).filter(Boolean);
-    kb.fingers(on ? now.flatMap((p) => [[p.keys, false], [p.rest, true]].flatMap(([ks, soft]) => Object.entries(ks).map(([f, m]) => ({ m, f, hand: p.hand, soft })))) : []);
+    const numbers = (p, soon) => [[p.keys, false], [p.rest, true]].flatMap(([ks, soft]) => Object.entries(ks).map(([f, m]) => ({ m, f, hand: p.hand, soft, soon })));
+    // during the last note before a move, the new keys show too
+    const next = now.map((p) => places[places.indexOf(p) + 1]).filter((q, k) => q?.moved && q.hand === now[k].hand && q.from > i && now[k].to <= i);
+    kb.fingers(on ? [...now.flatMap((p) => numbers(p)), ...next.flatMap((p) => numbers({ ...p, rest: {} }, true))] : []);
     const who = (p) => (p.hand === 'L' ? 'Left' : 'Right');
     let words = '';
     if (on && i === 0) words = now.map((p) => `${who(p)} hand: ${placeWords(p)}.`).join(' ');
@@ -144,12 +153,15 @@ function player(view, { piece, next, score, sheet, heading, probe }) {
       for (const p of now) {
         const then = places[places.indexOf(p) + 1];
         if (p.moved && p.from === i) words += `${who(p)} hand moves now: ${placeWords(p)}. `;
-        else if (then?.hand === p.hand && then.moved && then.from - i <= 3 && then.from > i) words += `${who(p)} hand moves soon: ${placeWords(then)}. `;
+        else if (then?.hand === p.hand && then.moved && clock) {
+          const left = Math.ceil((steps[then.from].t - pos) / unit - 0.05);
+          if (left > 0 && left <= 4) words += `${who(p)} hand moves in ${left}: ${placeWords(then)}. `;
+        } else if (then?.hand === p.hand && then.moved && then.from - i <= 3 && then.from > i) words += `${who(p)} hand moves soon: ${placeWords(then)}. `;
       }
     moveEl.textContent = words;
     tip.classList.toggle('hidden', !!words);
     moveEl.classList.toggle('hidden', !words);
-    moveEl.classList.toggle('now', /now/.test(words));
+    moveEl.classList.toggle('now', /now|moves in/.test(words));
     fall.touch();
   }
 
@@ -163,7 +175,7 @@ function player(view, { piece, next, score, sheet, heading, probe }) {
     toggle('staff', 'Sheet music', (on) => (sheet.el.classList.toggle('hidden', !on), on && sheet.render())),
     toggle('fall', 'Falling notes', (on) => fall.el.classList.toggle('hidden', !on)),
     toggle('lights', 'Key lights', () => light()),
-    toggle('fingers', 'Finger numbers', () => (setFingers(), placeHands())),
+    toggle('fingers', 'Finger numbers', () => (setFingers(), setShifts(), placeHands())),
     toggle('names', 'Note names', (on) => kb.labels(on ? 'name' : 'none')),
     toggle('fix', 'Fix mistakes now', () => {})
   );
@@ -231,12 +243,12 @@ function player(view, { piece, next, score, sheet, heading, probe }) {
     drawExtra();
     const notes = score.notes.filter(wants);
     steps = stepsOf(notes);
-    falling = notes.filter((n) => !n.grace).map((n) => ({ n, notes: n.hand === 'R' ? [n.m] : [], lh: n.hand === 'L' ? [n.m] : [], beat: n.t, beats: n.dur }));
+    if (STAGES[stage].moves) steps = steps.filter((s, k) => moveSteps.some((m) => k >= m - 3 && k <= m + 3));
+    const inPlay = new Set(steps.map((s) => s.t));
+    falling = notes.filter((n) => !n.grace && inPlay.has(n.t)).map((n) => ({ n, notes: n.hand === 'R' ? [n.m] : [], lh: n.hand === 'L' ? [n.m] : [], beat: n.t, beats: n.dur }));
     setFingers();
-    places = [...hands].flatMap((hand) => {
-      const ps = positions(steps, hand);
-      return ps.map((p, k) => ({ ...p, hand, moved: k > 0 && thumbOf(p) !== thumbOf(ps[k - 1]) }));
-    });
+    places = [...hands].flatMap((hand) => movesIn(steps, hand));
+    setShifts();
     hearing = false;
     i = wrong = slips = 0;
     streak = 0;
@@ -269,6 +281,10 @@ function player(view, { piece, next, score, sheet, heading, probe }) {
     light();
     placeHands();
   }
+  const setShifts = () => {
+    shifts = prefs().fingers ? places.filter((p) => p.moved && thumbOf(p) != null).map((p) => ({ t: steps[p.from].t, beat: unit, hand: p.hand, keys: p.keys, rest: p.rest, was: p.was, to: thumbOf(p), word: `Move: ${placeWords(p)}` })) : [];
+    fall.touch();
+  };
   const setFingers = () => falling.forEach((e) => (e.fingers = prefs().fingers ? { [e.n.m]: e.n.f } : null));
 
   /** The music waits for each step. */
@@ -382,6 +398,7 @@ function player(view, { piece, next, score, sheet, heading, probe }) {
         fall.big(b < 0 ? -b : '');
         if (b < 0) return say(`Count-in ${-b}`, 'hint');
         if (b === 0) say('');
+        placeHands();
         const q0 = b * unit + base,
           q1 = q0 + unit;
         if (bookState().teacher !== false) for (const n of score.teacher) if (n.t >= q0 - 1e-6 && n.t < q1 - 1e-6) audio.play(n.m, { when: at + (n.t - q0) * spq, dur: n.dur * spq * 0.95, velocity: 48 });

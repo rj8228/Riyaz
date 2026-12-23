@@ -156,10 +156,10 @@ export function keyboard({ from = 48, to = 72, labels = 'name', interactive = tr
     },
     labels: setLabels,
     keyEl: (m) => keys.get(m),
-    /** Finger numbers on the keys: [{ m, f, hand: 'R'|'L', soft }]. */
+    /** Finger numbers on the keys: [{ m, f, hand: 'R'|'L', soft, soon }]. soon: where the hand goes next. */
     fingers(list = []) {
       inner.querySelectorAll('.fing').forEach((x) => x.remove());
-      for (const { m, f, hand, soft } of list) keys.get(m)?.appendChild(h('span.fing' + (hand === 'L' ? '.left' : '') + (soft ? '.soft' : ''), String(f)));
+      for (const { m, f, hand, soft, soon } of list) keys.get(m)?.appendChild(h('span.fing' + (hand === 'L' ? '.left' : '') + (soon ? '.soon' : soft ? '.soft' : ''), String(f)));
     },
     /** Put something directly above the keys (the falling notes). */
     lane: (node) => el.insertBefore(node, wrap),

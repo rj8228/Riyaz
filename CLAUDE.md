@@ -48,7 +48,7 @@ Riyaz (Hindi/Urdu for daily music practice) is an app for teaching yourself pian
 
 ## Fingers (v1.6)
 - `js/core/fingers.js`: `fingerHand(steps, hand)` sets `n.f` for every note. The book's printed numbers always win; the rest come from a shortest-path search (82% agreement when a third of the printed numbers are hidden). `positions()` splits a piece into hand places.
-- In `piece.js`: hands drawn over the keys before the first note and, while the music waits, when a hand moves; numbers on keys and falling notes; "moves soon / moves now" text. Toggle: `settings.notes.fingers`. MIDI can't tell which finger was used, so fingers are shown, never judged. Lessons, warm-ups and songs don't have this yet.
+- In `piece.js`: hands drawn over the keys before the first note and, while the music waits, when a hand moves; numbers on keys and falling notes; "moves soon / moves now" text. Toggle: `settings.notes.fingers`. Hand moves in time: `shifts` in `piece.js` fall with the notes (band, arrow, numbered fingers; drawn in `lane()`), a beat countdown shows above, and the new keys get outlined numbers during the last note before the move. The "Hand moves" step (pieces with 1 to 10 moves) drills three notes either side of each move. MIDI can't tell which finger was used, so fingers are shown, never judged. Lessons, warm-ups and songs don't have this yet.
 
 ## Progress (v1.5)
 - `js/core/log.js` keeps the diary (`store.diary`): one record per piece per session; ten minutes without a note starts a new session. Screens call `log.hit(msFromBeat?)`, `log.slip(want, played?)` once per slip, and `log.result(pct, tempo)`.

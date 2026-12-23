@@ -213,8 +213,9 @@ export function staff(list, { per = 4, names = true } = {}) {
  * pickup draw bar lines; moving() is true while a clock runs, which adds the closing bars
  * that show the exact moment to press. An event's fingers { [midi]: 1–5 } are drawn on the
  * note, and hands() can return places [{ hand, keys, rest }] to draw as hands over the keys.
+ * shifts() returns hand moves [{ t, hand, keys, rest, was, to, word }] that fall with the notes.
  */
-export function lane(kb, getEvents, getPos, getNames, getSpan = null, { bar = 0, pickup = 0, moving = () => false, hands = () => null } = {}) {
+export function lane(kb, getEvents, getPos, getNames, getSpan = null, { bar = 0, pickup = 0, moving = () => false, hands = () => null, shifts = () => [] } = {}) {
   const cv = h('canvas', { 'aria-hidden': 'true' });
   const big = h('div.lane-big', { 'aria-hidden': 'true' });
   const el = h('div.lane', cv, big);
@@ -320,6 +321,61 @@ export function lane(kb, getEvents, getPos, getNames, getSpan = null, { bar = 0,
           g.fillText(finger, c.x + c.w / 2, y + 4);
         }
       }
+    }
+
+    for (const s of shifts()) {
+      const y = Y - (s.t - pos) * px;
+      if (y < -10 || y > H + 20) continue;
+      const tone = s.hand === 'L' ? teal : saffron;
+      const spots = [1, 2, 3, 4, 5].map((f) => ({ f, soft: s.keys[f] == null, c: col(s.keys[f] ?? s.rest[f]) })).filter((q) => q.c);
+      if (!spots.length) continue;
+      const left = Math.min(...spots.map((q) => q.c.x)),
+        right = Math.max(...spots.map((q) => q.c.x + q.c.w));
+      // the beat before the move is the time to travel
+      const high = Math.max(34, px * s.beat);
+      g.fillStyle = tone;
+      g.globalAlpha = 0.2;
+      g.fillRect(left, y, right - left, high);
+      g.globalAlpha = 1;
+      g.fillRect(left, y - 2, right - left, 3);
+      const cy = y + 17;
+      const [a, b] = [col(s.was), col(s.to)];
+      if (a && b) {
+        // an arrow from the thumb's old key to its new one
+        const [x1, x2] = [a.x + a.w / 2, b.x + b.w / 2];
+        const d = Math.sign(x2 - x1);
+        g.strokeStyle = text;
+        g.lineWidth = 3;
+        g.beginPath();
+        g.moveTo(x1, cy);
+        g.lineTo(x2 - d * 14, cy);
+        g.moveTo(x2 - d * 23, cy - 7);
+        g.lineTo(x2 - d * 14, cy);
+        g.lineTo(x2 - d * 23, cy + 7);
+        g.stroke();
+      }
+      for (const q of spots) {
+        g.globalAlpha = q.soft ? 0.5 : 1;
+        g.fillStyle = q.f === 1 ? text : tone;
+        g.beginPath();
+        g.arc(q.c.x + q.c.w / 2, cy, Math.min(13, q.c.w / 2), 0, Math.PI * 2);
+        g.fill();
+        g.fillStyle = '#1a1408';
+        g.font = '700 14px Inter, sans-serif';
+        g.fillText(q.f, q.c.x + q.c.w / 2, cy + 5);
+      }
+      g.globalAlpha = 1;
+      // the words go on the outside, away from the other hand
+      g.font = '700 14px Inter, sans-serif';
+      const wide = g.measureText(s.word).width + 16;
+      const x = s.hand === 'L' ? left - wide - 8 : right + 8;
+      if (x < 0 || x + wide > W) continue; // no room on a phone: the line above the notes says it too
+      g.fillStyle = 'rgba(13,15,19,0.9)';
+      g.beginPath();
+      g.roundRect(x, cy - 14, wide, 28, 8);
+      g.fill();
+      g.fillStyle = tone;
+      g.fillText(s.word, x + wide / 2, cy + 5);
     }
 
     // the "play now" line, red for a moment after a miss
