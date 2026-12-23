@@ -66,6 +66,7 @@ function player(view, { piece, next, score, sheet, heading, probe }) {
     { id: 'time', name: 'In time', timed: true, tip: 'Now with the beat. After a slip, finish the bar: we fix it there and then carry on.' },
   ];
   if (probe) STAGES.splice(0, STAGES.length - 1);
+  if (probe) STAGES[0].tip = 'Keep going if you slip. You need 80% to reach the next one.';
   // challenge: straight to playing in time, no lit keys or names, and less room for error
   const prefs = () => {
     const p = store.get().settings.notes;
