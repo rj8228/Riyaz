@@ -1,6 +1,6 @@
 // One song: Play & Sing (6-stage ladder), Instrumental (arrangement levels) or
 // audio-file practice (loop, slow down). Also used by the ukulele screen's sheet view.
-import { h, clear, keyboard, toast, pitchTrace } from '../core/ui.js';
+import { h, add, clear, keyboard, toast, pitchTrace } from '../core/ui.js';
 import * as store from '../core/store.js';
 import * as audio from '../core/audio.js';
 import * as input from '../core/input.js';
@@ -82,7 +82,10 @@ export function renderSheet(song, transpose = 0, { strums = null } = {}) {
         row.classList.add('now');
         let p = row.previousElementSibling;
         while (p) p.classList.add('past'), (p = p.previousElementSibling);
-        row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        // scroll the lyrics box only, so the page (and the piano) stays put
+        const box = el.parentElement;
+        const top = row.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
+        box.scrollTo({ top: top - (box.clientHeight - row.offsetHeight) / 2, behavior: 'smooth' });
       }
     },
   };
@@ -131,7 +134,7 @@ export async function render(view, [id]) {
     modes.forEach(([m, n]) => modeBar.appendChild(h('button.pill' + (m === mode ? '.on' : ''), { type: 'button', onclick: () => ((mode = m), draw()) }, n)));
     cleanup = mode === 'sing' ? singMode(body, song) : mode === 'instr' ? instrMode(body, song) : trackMode(body, song);
   };
-  view.append(
+  add(view,
     h('div.row.between', h('div', h('div.muted.small', [song.artist, song.lang].filter(Boolean).join(' · ')), h('h1', song.title)),
       h('div.row', song.template ? h('button.btn.sm.primary', { type: 'button', onclick: () => addLyrics(song) }, 'Add lyrics (LRCLIB)') : null, song.mine ? h('button.btn.sm', { type: 'button', onclick: () => editSong(view, song) }, 'Edit') : null, h('a.btn.sm.ghost', { href: '#/songs' }, 'All songs'))),
     modes.length > 1 ? modeBar : null,
@@ -214,7 +217,7 @@ function singMode(body, song) {
 
   const stageBar = h('div.pills');
   const tip = h('p.muted');
-  const sheetBox = h('section.card', { style: { flex: '3 1 460px', maxHeight: '62vh', overflowY: 'auto' } });
+  const sheetBox = h('section.card.sheet');
   const fb = h('div.feedback');
   const handsMeter = h('div.small.muted', 'Hands: start to see timing');
   const voiceBox = h('div', { style: { display: 'flex', flexDirection: 'column', gap: '8px' } });
@@ -222,6 +225,7 @@ function singMode(body, song) {
   const bpmLbl = h('span.small.muted');
   const startBtn = h('button.btn.primary', { type: 'button', onclick: () => (clockB?.running || waitActive ? stop() : start()) }, 'Start');
   const kb = keyboard({ from: 36, to: 76 });
+  kb.el.classList.add('dock');
   const bars = () => songBars(song, transpose);
 
   function drawStages() {
@@ -237,22 +241,26 @@ function singMode(body, song) {
     bpmLbl.textContent = `${bpm} BPM`;
   }
   let waitActive = false;
+  let runId = 0; // goes up on every start and stop, so an old wait loop knows to end
   async function start() {
     stop();
+    const my = runId;
     audio.audioCtx();
     const list = bars();
     startBtn.textContent = 'Stop';
+    // on a phone, bring the chords into view above the piano
+    if (matchMedia('(max-width: 820px)').matches) fb.scrollIntoView({ block: 'start', behavior: 'smooth' });
     if (stage === 0) {
       // wait mode: each chord in order
       waitActive = true;
-      for (let i = 0; i < list.length && waitActive; i++) {
+      for (let i = 0; i < list.length; i++) {
         sheetView.highlight(i);
         kb.target(voiceChord(list[i]));
-        if (list[i + 1]) kb.target(voiceChord(list[i + 1]), { cls: 'target2' });
+        if (list[i + 1]) kb.target(voiceChord(list[i + 1]), { cls: 'next' });
         fb.textContent = `Play ${list[i]}`;
         fb.className = 'feedback hint';
         const r = await input.waitFor(voiceChord(list[i]));
-        if (!waitActive) return;
+        if (my !== runId) return;
         if (!r.ok) {
           fb.textContent = `Not quite: ${list[i]} is ${parseChord(list[i]).pcs.map((p) => PRETTY[p]).join(' ')}`;
           fb.className = 'feedback bad';
@@ -262,14 +270,16 @@ function singMode(body, song) {
           if (!input.held().length) return res();
           const off = input.on('off', () => input.held().length === 0 && (off(), res()));
         });
+        if (my !== runId) return;
       }
-      if (waitActive) finish(1);
+      finish(1);
       return;
     }
     const per = song.timeSig || 4;
     let hits = 0,
       judged = 0;
     let win = [];
+    const hitBeats = new Set();
     clockB = new audio.BeatClock({
       bpm,
       beatsPerBar: per,
@@ -289,7 +299,7 @@ function singMode(body, song) {
           judged++;
           if (!bandOn && backing && stage >= 3) audio.play(voiceChord(c).map((m) => m - 12), { when: at, dur: per * clockB.spb * 0.9, velocity: 40 });
         }
-        if (b % per === per - 1 && list[barN + 1]) kb.target(voiceChord(list[barN + 1]), { cls: 'target2' });
+        if (b % per === per - 1 && list[barN + 1]) kb.target(voiceChord(list[barN + 1]), { cls: 'next' });
       },
     });
     offs.push(
@@ -302,8 +312,8 @@ function singMode(body, song) {
         const c = list[beat / per];
         if (!c) return;
         const want = parseChord(c).pcs;
-        if (want.every((p) => win.some((x) => mod12(x.m) === p)) && !win.done?.[beat]) {
-          win.done = { ...(win.done || {}), [beat]: true };
+        if (want.every((p) => win.some((x) => mod12(x.m) === p)) && !hitBeats.has(beat)) {
+          hitBeats.add(beat);
           hits++;
           const ms = Math.round(off * 1000);
           handsMeter.textContent = `Hands: ${hits} of ${judged} on time · last ${Math.abs(ms) < 90 ? 'on the beat' : ms < 0 ? -ms + ' ms early' : ms + ' ms late'}`;
@@ -340,6 +350,7 @@ function singMode(body, song) {
     }
   }
   function stop() {
+    runId++;
     waitActive = false;
     clockB?.stop();
     clockB = null;
@@ -384,7 +395,7 @@ function singMode(body, song) {
 
   drawStages();
   drawSheet();
-  body.append(
+  add(body,
     stageBar,
     tip,
     h('div.row',
@@ -393,11 +404,11 @@ function singMode(body, song) {
       keyLbl,
       h('button.btn.sm', { type: 'button', onclick: () => ((transpose += 1), stop(), drawSheet()) }, 'Key +'),
       sugg != null && sugg !== 0 ? h('button.btn.sm', { type: 'button', onclick: () => ((transpose = sugg), stop(), drawSheet()) }, `Fit my voice (${sugg > 0 ? '+' : ''}${sugg})`) : null,
-      h('button.btn.sm', { type: 'button', onclick: () => ((bpm = Math.max(40, bpm - 5)), drawSheet()) }, 'Slower'),
+      h('button.btn.sm', { type: 'button', onclick: () => ((bpm = Math.max(40, bpm - 5)), stop(), drawSheet()) }, 'Slower'),
       bpmLbl,
-      h('button.btn.sm', { type: 'button', onclick: () => ((bpm = Math.min(160, bpm + 5)), drawSheet()) }, 'Faster'),
-      h('label.small.muted', { style: { display: 'flex', gap: '6px', alignItems: 'center' } }, h('input', { type: 'checkbox', checked: bandOn, disabled: (song.timeSig || 4) !== 4, onchange: (e) => (bandOn = e.target.checked) }), 'Band (drums + bass; chords from stage 4)'),
-      h('label.small.muted', { style: { display: 'flex', gap: '6px', alignItems: 'center' } }, h('input', { type: 'checkbox', checked: true, onchange: (e) => (flow = e.target.checked) }), 'Flow tempo (speeds up as you nail it)'),
+      h('button.btn.sm', { type: 'button', onclick: () => ((bpm = Math.min(160, bpm + 5)), stop(), drawSheet()) }, 'Faster'),
+      h('label.check', h('input', { type: 'checkbox', checked: bandOn, disabled: (song.timeSig || 4) !== 4, onchange: (e) => (bandOn = e.target.checked) }), 'Band (drums + bass; chords from stage 4)'),
+      h('label.check', h('input', { type: 'checkbox', checked: true, onchange: (e) => (flow = e.target.checked) }), 'Flow tempo (speeds up as you nail it)'),
       song.spotifyUri ? h('button.btn.sm', { type: 'button', onclick: () => spotify.playTrack(song.spotifyUri).then(() => toast('Playing on Spotify')).catch((e) => toast(e.message, 'bad')) }, 'Play original on Spotify') : null
     ),
     fb,
@@ -422,7 +433,6 @@ export const LEVELS = [
 ];
 function instrMode(body, song) {
   let level = 0;
-  let alive = true;
   const melody = parseMelody(song.melody);
   const per = song.timeSig || 4;
   const beatsPerChord = song.chordBeats || per;
@@ -444,6 +454,7 @@ function instrMode(body, song) {
   const desc = h('p.muted');
   const fb = h('div.feedback');
   const kb = keyboard({ from: 36, to: 84 });
+  kb.el.classList.add('dock');
   const chordLbl = h('div.big-note', '–');
   const progress = h('div.meter', h('i', { style: { width: '0%' } }));
   const startBtn = h('button.btn.primary', { type: 'button', onclick: () => run() }, 'Start');
@@ -451,11 +462,21 @@ function instrMode(body, song) {
   let missAt = [];
   const drawLevels = () => {
     clear(lvlBar);
-    LEVELS.forEach((l, i) => lvlBar.appendChild(h('button.pill' + (i === level ? '.on' : ''), { type: 'button', onclick: () => ((level = i), (running = false), drawLevels()) }, `Level ${i + 1} · ${l.name}`)));
+    LEVELS.forEach((l, i) => lvlBar.appendChild(h('button.pill' + (i === level ? '.on' : ''), { type: 'button', onclick: () => ((level = i), halt(), drawLevels()) }, `Level ${i + 1} · ${l.name}`)));
     desc.textContent = LEVELS[level].desc;
   };
-  let running = false;
+  let runId = 0; // goes up on every start and stop, so an old run knows to end
+  let stopWaiting = null;
+  function halt() {
+    runId++;
+    stopWaiting?.();
+    audio.allOff();
+    startBtn.textContent = 'Start';
+  }
   async function run(from = 0, to = events.length, reps = 1) {
+    halt();
+    const my = runId;
+    const here = () => my === runId;
     audio.audioCtx();
     clear(loopBox);
     if (level === 3) {
@@ -471,16 +492,15 @@ function instrMode(body, song) {
       fb.textContent = 'Listen to the full arrangement.';
       return;
     }
-    running = true;
     startBtn.textContent = 'Restart';
     let wrong = 0;
     if (from === 0 && to === events.length) missAt = new Array(events.length).fill(0);
-    for (let rep = 0; rep < reps && running && alive; rep++)
-    for (let i = from; i < to && running && alive; i++) {
+    for (let rep = 0; rep < reps && here(); rep++)
+    for (let i = from; i < to && here(); i++) {
       const e = events[i];
       const lh = level >= 1 && e.change ? (level === 1 ? [bassNote(e.chord)] : voiceChord(e.chord, 48)) : [];
       kb.target([e.midi, ...lh]);
-      if (events[i + 1]) kb.target([events[i + 1].midi], { cls: 'target2' });
+      if (events[i + 1]) kb.target([events[i + 1].midi], { cls: 'next' });
       chordLbl.textContent = e.chord;
       progress.firstChild.style.width = (i / events.length) * 100 + '%';
       const needRH = e.midi;
@@ -489,8 +509,10 @@ function instrMode(body, song) {
         const gotLH = new Set();
         let gotRH = false;
         const off = input.on('on', (m) => {
-          if (m === needRH || (mod12(m) === mod12(needRH) && m >= 55)) gotRH = true;
-          else if (m < 60 && needLH.has(mod12(m))) gotLH.add(mod12(m));
+          // the left hand can need the same note name as the melody, so check it before other octaves
+          if (m === needRH) gotRH = true;
+          else if (m < 60 && needLH.has(mod12(m)) && !gotLH.has(mod12(m))) gotLH.add(mod12(m));
+          else if (mod12(m) === mod12(needRH) && m >= 55) gotRH = true;
           else {
             wrong++;
             missAt[i] = (missAt[i] || 0) + 1;
@@ -500,16 +522,14 @@ function instrMode(body, song) {
             fb.className = 'feedback bad';
           }
           if (gotRH && gotLH.size >= needLH.size) {
-            off();
-            clearInterval(stopper);
             fb.textContent = '';
-            res();
+            stopWaiting();
           }
         });
-        const stopper = setInterval(() => (!running || !alive) && (clearInterval(stopper), off(), res()), 200);
+        stopWaiting = () => (off(), (stopWaiting = null), res());
       });
     }
-    if (running && alive) {
+    if (here()) {
       progress.firstChild.style.width = '100%';
       const n = (to - from) * reps;
       const acc = Math.round((n / (n + wrong)) * 100);
@@ -530,21 +550,19 @@ function instrMode(body, song) {
       }
       store.update((s) => (s.songProgress[song.id] = { ...(s.songProgress[song.id] || {}), level: Math.max(level, s.songProgress[song.id]?.level || 0) }));
     }
-    running = false;
   }
   drawLevels();
   body.append(
     lvlBar,
     desc,
-    h('div.row', startBtn, h('button.btn', { type: 'button', onclick: () => audio.playSequence(melody, song.bpm || 90) }, 'Hear the melody'), h('div', { style: { flex: 1 } }), h('div.small.muted', 'Chord now'), chordLbl),
+    h('div.row', startBtn, h('button.btn', { type: 'button', onclick: () => (audio.allOff(), audio.playSequence(melody, song.bpm || 90)) }, 'Hear the melody'), h('div.chord-now', h('span.small.muted', 'Chord now'), chordLbl)),
     progress,
     fb,
     loopBox,
     kb.el
   );
   return () => {
-    alive = false;
-    running = false;
+    halt();
     kb.destroy();
   };
 }
@@ -567,7 +585,7 @@ function trackMode(body, song) {
   });
   const speeds = [0.5, 0.6, 0.7, 0.8, 0.9, 1];
   const a = f.analysis;
-  body.append(
+  add(body,
     h('div.grid',
       h('div.card', h('div.small.muted', 'Key'), h('div.big-note', { style: { fontSize: '36px' } }, a ? a.key.name : '…'), h('div.small.muted', a ? `Camelot ${a.key.camelot} · confidence ${Math.round(a.key.confidence * 100)}%` : '')),
       h('div.card', h('div.small.muted', 'Tempo'), h('div.big-note', { style: { fontSize: '36px' } }, a ? `${a.bpm} BPM` : '…'), h('div.small.muted', 'Estimated; half or double is possible'))

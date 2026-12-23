@@ -22,6 +22,11 @@ export function h(tag, attrs, ...kids) {
   append(el, kids);
   return el;
 }
+/** Like el.append(), but skips null and false so optional parts can be left out. */
+export function add(el, ...kids) {
+  append(el, kids);
+  return el;
+}
 function append(el, kids) {
   for (const k of kids.flat(Infinity)) {
     if (k == null || k === false) continue;
@@ -48,22 +53,27 @@ export function toast(msg, kind = '') {
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /* ------------------------------------------------------------------ keyboard */
+const MIN_KEY = 32; // px per white key
 const isBlack = (m) => [1, 3, 6, 8, 10].includes(mod12(m));
 
 /**
  * An on-screen piano. Shows held notes live, highlights targets and marks hits/misses.
+ * On narrow screens the keys keep a tappable width: the piano shows part of the range,
+ * follows the lit notes, and gets buttons to move lower or higher.
  * opts: { from, to, labels: 'name'|'qwerty'|'none', interactive }
  */
 export function keyboard({ from = 48, to = 72, labels = 'name', interactive = true } = {}) {
-  const wrap = h('div.kbd');
+  const inner = h('div.keys');
+  const wrap = h('div.kbd', inner);
   const keys = new Map();
   const whites = [];
   for (let m = from; m <= to; m++) if (!isBlack(m)) whites.push(m);
   const W = 100 / whites.length;
+  inner.style.minWidth = whites.length * MIN_KEY + 'px';
   whites.forEach((m, i) => {
     const k = h('div.key.white', { 'data-m': m, style: { left: i * W + '%', width: W + '%' } }, h('span.lbl'));
     keys.set(m, k);
-    wrap.appendChild(k);
+    inner.appendChild(k);
   });
   for (let m = from; m <= to; m++) {
     if (!isBlack(m)) continue;
@@ -71,7 +81,7 @@ export function keyboard({ from = 48, to = 72, labels = 'name', interactive = tr
     if (i < 0) continue;
     const k = h('div.key.black', { 'data-m': m, style: { left: (i + 1) * W - W * 0.31 + '%', width: W * 0.62 + '%' } }, h('span.lbl'));
     keys.set(m, k);
-    wrap.appendChild(k);
+    inner.appendChild(k);
   }
   const setLabels = (mode) =>
     keys.forEach((k, m) => {
@@ -102,11 +112,41 @@ export function keyboard({ from = 48, to = 72, labels = 'name', interactive = tr
   const offOn = input.on('on', (m) => keys.get(m)?.classList.add('down'));
   const offOff = input.on('off', (m) => keys.get(m)?.classList.remove('down'));
 
+  // moving around when only part of the range fits
+  const move = (dir) => wrap.scrollBy({ left: dir * 7 * MIN_KEY, behavior: 'smooth' });
+  const nav = h('div.kbd-nav.hidden',
+    h('button.btn.sm', { type: 'button', onclick: () => move(-1) }, '← Lower'),
+    h('button.btn.sm', { type: 'button', onclick: () => move(1) }, 'Higher →')
+  );
+  const el = h('div.kbd-wrap', nav, wrap);
+  let placed = false;
+  let wanted = [];
+  const show = (notes, first = false) => {
+    const ks = notes.map((m) => keys.get(m)).filter(Boolean);
+    if (!ks.length || inner.offsetWidth <= wrap.clientWidth) return;
+    const lo = Math.min(...ks.map((k) => k.offsetLeft)),
+      hi = Math.max(...ks.map((k) => k.offsetLeft + k.offsetWidth));
+    if (!first && lo >= wrap.scrollLeft && hi <= wrap.scrollLeft + wrap.clientWidth) return;
+    // too wide for the screen: keep the right hand in view
+    const left = hi - lo > wrap.clientWidth ? hi - wrap.clientWidth + MIN_KEY / 2 : (lo + hi - wrap.clientWidth) / 2;
+    wrap.scrollTo({ left, behavior: first ? 'instant' : 'smooth' });
+  };
+  const sizes = new ResizeObserver(() => {
+    if (!wrap.clientWidth) return;
+    nav.classList.toggle('hidden', inner.offsetWidth <= wrap.clientWidth + 1);
+    if (!placed) show(wanted.length ? wanted : [60, 67].filter((m) => keys.has(m)), true);
+    placed = true;
+  });
+  sizes.observe(wrap);
+
   const api = {
-    el: wrap,
+    el,
     /** Light up target notes. pcOnly: light every octave of those pitch classes. */
     target(notes = [], { pcOnly = false, cls = 'target' } = {}) {
       keys.forEach((k, m) => k.classList.toggle(cls, pcOnly ? notes.map(mod12).includes(mod12(m)) : notes.includes(m)));
+      if (cls !== 'target' || pcOnly || !notes.length) return;
+      wanted = notes;
+      if (placed) show(notes);
     },
     flash(m, cls = 'hit', ms = 350) {
       const k = keys.get(m);
@@ -118,9 +158,9 @@ export function keyboard({ from = 48, to = 72, labels = 'name', interactive = tr
     destroy() {
       offOn();
       offOff();
+      sizes.disconnect();
     },
   };
-  wrap._kbd = api;
   return api;
 }
 

@@ -23,7 +23,7 @@ export function render(view) {
     if (tab === 'spotify') return drawSpotify(listEl);
     if (tab === 'files') return drawFiles(listEl);
     const songs = unlockedSongs().filter((s) => tab === 'all' || s.mine).sort((a, b) => b.ready - a.ready);
-    if (!songs.length) listEl.appendChild(h('p.muted', 'No songs of your own yet. Add one on the right.'));
+    if (!songs.length) listEl.appendChild(h('p.muted', 'No songs of your own yet. Use the Add a song form.'));
     songs.forEach((s) => {
       const chords = s.sheet ? sheetLib.chordsIn(sheetLib.parseSheet(s.sheet)) : s.loop || [...new Set(s.chords || [])];
       listEl.appendChild(
@@ -31,7 +31,7 @@ export function render(view) {
           h('b', s.title),
           h('span.small.muted', `${s.artist || ''}${s.lang ? ' · ' + s.lang : ''}`),
           h('span.small', s.melody ? 'Melody + chords' : chords.slice(0, 5).join(' · ')),
-          h('span.small', { style: { color: s.ready ? 'var(--teal)' : 'var(--muted)' } }, s.ready ? 'Ready' : 'Locked')
+          h('span.small', { style: { color: s.ready ? 'var(--teal)' : 'var(--muted)' } }, s.ready ? 'Ready' : s.after)
         )
       );
     });
@@ -40,7 +40,7 @@ export function render(view) {
   drawList();
   drawAdd(side);
   view.append(
-    h('div', h('h1', 'Songs'), h('p.lead', 'Sorted by how close you are to playing them. "Ready" means you know every chord in it. Locked songs still open: give them a go.')),
+    h('div', h('h1', 'Songs'), h('p.lead', 'Sorted by how close you are to playing them. "Ready" means you have done the lesson it builds on. You can open any song now.')),
     tabs,
     h('div.row', { style: { alignItems: 'flex-start' } }, h('section', { style: { flex: '3 1 480px', minWidth: 0 } }, listEl), side)
   );

@@ -11,6 +11,12 @@ const defaults = () => ({
   songs: [], // user songs (chord sheets)
   songProgress: {}, // songId → { stage, level }
   streak: { count: 0, last: null },
+  xp: 0,
+  xpDays: {}, // date → xp
+  badges: {}, // id → date
+  highs: {}, // game → best score
+  stats: { notes: {}, chords: {}, changes: {} },
+  stars: {}, // lessonId → 1..3
 });
 
 let state = load();
@@ -51,7 +57,13 @@ export function reset() {
   update((s) => Object.assign(s, defaults()));
 }
 
-export const today = () => new Date().toISOString().slice(0, 10);
+/** A date n days from today as YYYY-MM-DD, in the user's own time zone. */
+const day = (n = 0) => {
+  const d = new Date();
+  d.setDate(d.getDate() + n);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+export const today = () => day();
 
 /** Record a finished session and update the streak. */
 export function logSession(minutes, steps, accuracy) {
@@ -59,7 +71,7 @@ export function logSession(minutes, steps, accuracy) {
     const d = today();
     s.sessions.push({ date: d, minutes, steps, accuracy });
     if (s.streak.last !== d) {
-      const y = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+      const y = day(-1);
       s.streak.count = s.streak.last === y ? s.streak.count + 1 : 1;
       s.streak.last = d;
     }
@@ -72,7 +84,7 @@ export function minutesThisMonth() {
 export function streak() {
   const s = state.streak;
   if (!s.last) return 0;
-  const y = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+  const y = day(-1);
   return s.last === today() || s.last === y ? s.count : 0;
 }
 
@@ -88,7 +100,7 @@ export function gradeReview(id, ok) {
     const r = s.reviews[id];
     if (!r) return;
     r.box = ok ? Math.min(5, r.box + 1) : 1;
-    r.due = new Date(Date.now() + GAPS[r.box] * 864e5).toISOString().slice(0, 10);
+    r.due = day(GAPS[r.box]);
   });
 }
 export const dueReviews = () =>

@@ -53,10 +53,10 @@ export function render(view) {
 
   const keySel = h('select', { style: { width: 'auto' }, onchange: (e) => ((key = +e.target.value), refresh()) }, PRETTY.map((n, i) => h('option', { value: i }, n)));
   const progSel = h('select', { style: { width: 'auto' }, onchange: (e) => ((progName = e.target.value), refresh()) }, Object.keys(PROGS).map((n) => h('option', { value: n }, n)));
-  const grooveSel = h('select', { style: { width: 'auto' }, onchange: (e) => ((groove = e.target.value), (bpm = groove === 'dadra' ? 76 : groove === 'ballad' ? 72 : groove === 'funk' ? 100 : 92), (bpmIn.value = bpm), (bpmLbl.textContent = bpm + ' BPM'), refresh()) }, Object.entries(GROOVES).map(([k, g]) => h('option', { value: k }, g.name)));
+  const grooveSel = h('select', { style: { width: 'auto' }, onchange: (e) => ((groove = e.target.value), (bpm = groove === 'dadra' ? 76 : groove === 'ballad' ? 72 : groove === 'funk' ? 100 : 92), (bpmIn.value = bpm), (bpmLbl.textContent = bpm + ' BPM'), refresh(), band && startBand()) }, Object.entries(GROOVES).map(([k, g]) => h('option', { value: k }, g.name)));
   const scaleSel = h('select', { style: { width: 'auto' }, onchange: (e) => ((scaleType = e.target.value), refresh()) }, h('option', { value: 'pentatonic' }, 'Pentatonic: can\'t go wrong'), h('option', { value: 'major' }, 'Full major scale'), h('option', { value: 'blues' }, 'Blues scale'));
   const bpmLbl = h('span.small.muted', bpm + ' BPM');
-  const bpmIn = h('input', { type: 'range', min: 56, max: 140, value: bpm, oninput: (e) => ((bpm = +e.target.value), (bpmLbl.textContent = bpm + ' BPM'), band && (band.bpm = bpm)) });
+  const bpmIn = h('input', { type: 'range', min: 56, max: 140, value: bpm, oninput: (e) => ((bpm = +e.target.value), (bpmLbl.textContent = bpm + ' BPM')), onchange: () => band && startBand() });
 
   const chords = () => chordsIn(key, PROGS[progName]);
   // the "home" for the scale: minor progressions centre on vi
@@ -72,6 +72,7 @@ export function render(view) {
     clk.set(scale());
     clear(chordBar);
     chords().forEach((c) => chordBar.appendChild(h('div.c', c)));
+    if (band) band.chords = chords();
   }
   function start() {
     audio.audioCtx();
@@ -79,6 +80,13 @@ export function render(view) {
     combo = 0;
     scoreEl.textContent = '0';
     startedAt = 0;
+    startBand();
+    startBtn.textContent = 'Stop';
+  }
+  /** Count the band in; also used to pick up a new tempo or groove mid-jam. */
+  function startBand() {
+    band?.stop();
+    challenge = null;
     band = new Band({
       bpm,
       chords: chords(),
@@ -96,7 +104,6 @@ export function render(view) {
       },
     });
     band.start(1);
-    startBtn.textContent = 'Stop';
   }
   function newChallenge(bar) {
     if (challenge && challenge.kind !== 'free') judgeChallenge();

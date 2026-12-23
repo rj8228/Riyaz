@@ -4,16 +4,6 @@ import { confetti, pop, sfx } from './fx.js';
 import { toast } from './ui.js';
 
 const s = () => store.get();
-function ensure(st) {
-  st.xp ??= 0;
-  st.xpDays ??= {}; // date → xp
-  st.badges ??= {}; // id → date
-  st.highs ??= {}; // game → best score
-  st.stats ??= { notes: {}, chords: {}, changes: {} };
-  st.stars ??= {}; // lessonId → 1..3
-}
-store.update(ensure);
-
 export const DAILY_GOAL = 120;
 /** Level n needs 100·n·(n+1)/2 XP in total: 100, 300, 600, 1000… */
 export const levelFor = (xp) => {

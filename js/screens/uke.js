@@ -10,6 +10,7 @@ import { songBars, renderSheet } from './song.js';
 import { transposeChord } from '../core/theory.js';
 import * as game from '../core/game.js';
 import { sfx } from '../core/fx.js';
+import { onLeave, whileHere } from '../core/scope.js';
 
 const COUNTS = ['1', '&', '2', '&', '3', '&', '4', '&'];
 
@@ -24,7 +25,8 @@ function diagramFor(name) {
  * Strum along with a click. Listens for strums (mic onsets, or the space bar / tap button
  * as a fallback) and grades each against the pattern slot it lands nearest.
  */
-export function strumAlong(box, { chords = ['C'], pattern = PATTERNS[0], bpm = 70, bars = 8, onBar = null, sheet = null, demo = false } = {}) {
+export const strumAlong = (box, opts) => whileHere(runStrums(box, opts));
+function runStrums(box, { chords = ['C'], pattern = PATTERNS[0], bpm = 70, bars = 8, onBar = null, sheet = null, demo = false } = {}) {
   return new Promise(async (resolve) => {
     const grid = h('div.pattern', pattern.grid.map((s, i) => h('span.' + (s === '-' ? 'x' : s), s === '-' ? '·' : s === 'D' ? '↓' : '↑', h('span.cnt', COUNTS[i]))));
     const chordNow = h('div.big-note', chords[0]);
@@ -34,7 +36,10 @@ export function strumAlong(box, { chords = ['C'], pattern = PATTERNS[0], bpm = 7
     const tap = h('button.btn', { type: 'button' }, 'Tap here on each strum (or press Space)');
     const actions = h('div.row');
     box.append(h('div.row', { style: { alignItems: 'center' } }, h('div', h('div.small.muted', 'Chord'), chordNow), diag), grid, fb, stats, actions);
+    let left = false;
+    onLeave(() => (left = true));
     const micOk = await mic.start();
+    if (left) return mic.stop();
     if (!micOk) box.insertBefore(h('div.banner', 'No mic: tap the button or press Space on every strum instead.'), grid);
     actions.append(tap);
     const slotDur = () => 60 / bpm / 2;
@@ -72,6 +77,7 @@ export function strumAlong(box, { chords = ['C'], pattern = PATTERNS[0], bpm = 7
       micOff && micOff();
       window.removeEventListener('keydown', key);
     };
+    onLeave(cleanup);
     clk = new audio.BeatClock({
       bpm: bpm * 2, // tick on 8th notes
       beatsPerBar: 8,
@@ -150,7 +156,7 @@ export function renderSong(view, song) {
   const pills = h('div.pills');
   const tip = h('p.muted');
   const patPills = h('div.pills');
-  const sheetBox = h('section.card', { style: { flex: '3 1 440px', maxHeight: '58vh', overflowY: 'auto' } });
+  const sheetBox = h('section.card.sheet');
   const work = h('section.card', { style: { flex: '2 1 360px' } });
   const shapes = h('div.uke-grid');
   let sheetView;

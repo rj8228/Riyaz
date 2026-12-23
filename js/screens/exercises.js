@@ -6,6 +6,7 @@ import { h, keyboard, feedback, sleep } from '../core/ui.js';
 import { parseChord, voiceChord, bassNote, mod12, PRETTY, midiToName, detectChord } from '../core/theory.js';
 import * as game from '../core/game.js';
 import { sfx, pop } from '../core/fx.js';
+import { onLeave, whileHere } from '../core/scope.js';
 
 function shell(box, prompt) {
   const fb = h('div.feedback');
@@ -35,6 +36,7 @@ export function hear(box, step) {
     const notes = step.chord ? voiceChord(step.chord) : step.seq || step.notes || [];
     const kb = keyboard({ ...rangeFor(notes) });
     kb.target(notes);
+    onLeave(() => kb.destroy());
     box.insertBefore(kb.el, fb);
     actions.append(h('button.btn', { type: 'button', onclick: go }, 'Play again'), h('button.btn.primary', { type: 'button', onclick: () => (kb.destroy(), resolve({ accuracy: 1 })) }, 'Got it'));
     feedback(fb, 'Listen, then press Got it.', 'hint');
@@ -62,6 +64,7 @@ export function find(box, step) {
       }
     });
     const cleanup = () => (off(), kb.destroy());
+    onLeave(cleanup);
     const done = () => setTimeout(() => (cleanup(), resolve({ accuracy: step.count / (step.count + wrong) })), 500);
     skipBtn(actions, resolve, cleanup);
     feedback(fb, 'Play on your keyboard, the on-screen keys, or the computer keys A–L.', 'hint');
@@ -108,6 +111,7 @@ export function seq(box, step, { showTargets = true } = {}) {
       }
     });
     const cleanup = () => (off(), kb.destroy());
+    onLeave(cleanup);
     actions.appendChild(h('button.btn.sm', { type: 'button', onclick: () => audio.playSequence(notes.map((m) => ({ midi: m, beats: 0.5 })), 100) }, 'Hear it'));
     skipBtn(actions, resolve, cleanup);
   });
@@ -128,6 +132,7 @@ export function chord(box, step) {
       alive = false;
       kb.destroy();
     };
+    onLeave(cleanup);
     (async function loop() {
       while (alive) {
         const r = await input.waitFor(notes);
@@ -187,7 +192,7 @@ export function changes(box, step) {
         }
         if (b % per === per - 1) {
           const nxt = chords[(curBar + 1) % chords.length];
-          kb.target(voiceChord(nxt), { cls: 'target2' });
+          kb.target(voiceChord(nxt), { cls: 'next' });
         }
       },
     });
@@ -209,8 +214,9 @@ export function changes(box, step) {
       }
     });
     const cleanup = () => (clock.stop(), off(), kb.destroy());
+    onLeave(cleanup);
     const finish = () => {
-      cleanup();
+      clock.stop();
       const good = results.filter((r) => r && r.ok && Math.abs(r.off) < 0.2).length;
       for (let b = 1; b < bars; b++) game.recordChange(chords[(b - 1) % chords.length], chords[b % chords.length], !!(results[b] && results[b].ok && Math.abs(results[b].off) < 0.2));
       if (good >= bars * 0.9) sfx('great');
@@ -218,7 +224,7 @@ export function changes(box, step) {
       clear(actions);
       actions.append(
         h('button.btn', { type: 'button', onclick: () => (clear(actions), (results = []), start()) }, 'Try again'),
-        h('button.btn.primary', { type: 'button', onclick: () => resolve({ accuracy: good / bars }) }, 'Continue')
+        h('button.btn.primary', { type: 'button', onclick: () => (cleanup(), resolve({ accuracy: good / bars })) }, 'Continue')
       );
     };
     const start = () => {
@@ -248,6 +254,7 @@ export function earPhrase(box, step = {}) {
     let i = 0,
       wrong = 0;
     const off = input.on('on', (m) => {
+      if (i >= len) return;
       if (mod12(m) === mod12(notes[i])) {
         kb.flash(m, 'hit');
         i++;
@@ -260,6 +267,7 @@ export function earPhrase(box, step = {}) {
       }
     });
     const cleanup = () => (off(), kb.destroy());
+    onLeave(cleanup);
     actions.appendChild(h('button.btn', { type: 'button', onclick: hearIt }, 'Hear it again'));
     skipBtn(actions, resolve, cleanup);
     setTimeout(hearIt, 300);
@@ -269,5 +277,5 @@ export function earPhrase(box, step = {}) {
 export const RUNNERS = { hear, find, seq, chord, changes, ear: earPhrase };
 export function run(box, step) {
   const fn = RUNNERS[step.type];
-  return fn ? fn(box, step) : Promise.resolve({ accuracy: 1 });
+  return fn ? whileHere(fn(box, step)) : Promise.resolve({ accuracy: 1 });
 }

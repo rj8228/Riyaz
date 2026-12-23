@@ -6,7 +6,9 @@ import * as audio from '../core/audio.js';
 import * as store from '../core/store.js';
 import { midiToName, mod12, SARGAM, PRETTY, freqToMidi } from '../core/theory.js';
 import * as game from '../core/game.js';
+import { onLeave, leave, whileHere } from '../core/scope.js';
 
+const pause = (ms) => whileHere(sleep(ms));
 const range = () => {
   const v = store.get().voice;
   return { low: v.low ?? 45, high: v.high ?? 64, set: v.low != null };
@@ -65,6 +67,7 @@ function singTarget(ui, target, { holdMs = 700, tol = 45, anyOctave = true, labe
       }
       if (performance.now() - t0 > timeoutMs) done(false);
     });
+    onLeave(off);
     const done = (ok) => {
       off();
       resolve({ ok, secs: (performance.now() - t0) / 1000 });
@@ -96,11 +99,12 @@ export async function rangeFinder(box) {
           }
         }
       });
+      onLeave(off);
     });
   ui.fb.textContent = 'Slide down to your lowest comfortable note (no growling) and hold it for a second.';
   const low = await measure('Lowest comfortable note: hold it');
   toast(`Lowest: ${midiToName(low)}`, 'good');
-  await sleep(600);
+  await pause(600);
   ui.fb.textContent = 'Now your highest comfortable note, no straining. Hold it.';
   const high = await measure('Highest comfortable note: hold it');
   const lo = Math.min(low, high),
@@ -121,12 +125,12 @@ export async function pitchMatch(box, count = 5) {
     ui.fb.textContent = `Note ${i + 1} of ${count}: listen…`;
     ui.fb.className = 'feedback';
     audio.play(target, { dur: 1.2 });
-    await sleep(1300);
+    await pause(1300);
     const res = await singTarget(ui, target, { timeoutMs: 12000 });
     if (res.ok) ok++;
     ui.fb.textContent = res.ok ? 'Matched!' : `That one was ${midiToName(target)}. Next.`;
     ui.fb.className = 'feedback ' + (res.ok ? 'good' : 'bad');
-    await sleep(700);
+    await pause(700);
   }
   ui.fb.textContent = `${ok} of ${count} matched.`;
   return { accuracy: ok / count };
@@ -163,6 +167,7 @@ export async function holdSteady(box, secs = 5) {
         resolve({ accuracy: score });
       }
     });
+    onLeave(off);
   });
 }
 
@@ -176,6 +181,7 @@ export async function sargam(box) {
   const ui = singer(box);
   // tanpura-like drone: Sa and Pa, softly, every 2.4 s
   const drone = setInterval(() => audio.play([sa - 12, sa - 5], { dur: 2.2, velocity: 30 }), 2400);
+  onLeave(() => clearInterval(drone));
   audio.play([sa - 12, sa - 5], { dur: 2.2, velocity: 30 });
   let ok = 0;
   for (let i = 0; i < steps.length; i++) {
@@ -207,13 +213,13 @@ export async function intervals(box) {
     ui.fb.textContent = `Hear Sa, then sing ${name} above it.`;
     ui.fb.className = 'feedback';
     audio.play(sa, { dur: 1 });
-    await sleep(1200);
+    await pause(1200);
     const res = await singTarget(ui, sa + st, { label: name, timeoutMs: 12000, anyOctave: false });
     if (res.ok) ok++;
     else {
       ui.fb.textContent = 'Here it is:';
       audio.playSequence([{ midi: sa, beats: 1 }, { midi: sa + st, beats: 1.5 }], 90);
-      await sleep(2000);
+      await pause(2000);
     }
   }
   ui.fb.textContent = `${ok} of ${tasks.length} intervals sung in tune.`;
@@ -223,7 +229,7 @@ export async function intervals(box) {
 /* ---------------------------------------------------------------- session hook */
 export function sessionStep(card, step) {
   const fn = { 'voice-hold': holdSteady, 'voice-match': (b) => pitchMatch(b, 4), 'voice-sargam': sargam, 'voice-interval': intervals }[step.kind] || holdSteady;
-  return fn(card);
+  return whileHere(fn(card));
 }
 
 /* ---------------------------------------------------------------- screen */
@@ -243,11 +249,13 @@ export function render(view) {
   let token = 0;
   const draw = async () => {
     const my = ++token;
+    leave(); // stop the exercise from the last tab
+    audio.allOff();
     clear(pills);
     TABS.forEach(([id, n]) => pills.appendChild(h('button.pill' + (id === tab ? '.on' : ''), { type: 'button', onclick: () => ((tab = id), draw()) }, n)));
     clear(stage);
     const t = TABS.find((x) => x[0] === tab);
-    const start = h('button.btn.primary', { type: 'button', onclick: async () => { start.remove(); const r = await t[2](stage); if (my === token && r) game.award(5 + Math.round((r.accuracy || 0) * 20), 'voice'); if (my === token) stage.appendChild(h('button.btn', { type: 'button', onclick: draw }, 'Again')); } }, 'Start');
+    const start = h('button.btn.primary', { type: 'button', onclick: async () => { start.remove(); const r = await whileHere(t[2](stage)); if (my === token && r) game.award(5 + Math.round((r.accuracy || 0) * 20), 'voice'); if (my === token) stage.appendChild(h('button.btn', { type: 'button', onclick: draw }, 'Again')); } }, 'Start');
     stage.append(h('h2', t[1]), h('p.muted', t[3]), start);
   };
   draw();

@@ -1,4 +1,4 @@
-import { h, clock } from '../core/ui.js';
+import { h, add, clock, toast } from '../core/ui.js';
 import * as store from '../core/store.js';
 import { UNITS, nextLesson } from '../data/lessons.js';
 import { todaysPlan, unlockedSongs } from './plan.js';
@@ -18,12 +18,12 @@ export function render(view) {
   const instName = { piano: 'Piano', uke: 'Ukulele', voice: 'Voice' }[s.instrument];
 
   const first = !Object.keys(done).length && !s.sessions.length;
-  view.append(
+  add(view,
     h('header.row.between', { style: { alignItems: 'flex-end' } },
       h('div', h('div.muted', new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })), h('h1', `${greet}, Raj`)),
       h('div.row', h('div.stat', h('b', String(store.streak())), h('span', 'day streak')), h('div.stat', h('b', { style: { color: 'var(--text)' } }, month >= 60 ? `${Math.floor(month / 60)}h ${month % 60}m` : `${month}m`), h('span', 'this month')))
     ),
-    first ? h('div.banner', 'Welcome! Plug in your MIDI keyboard (Chrome or Edge), or use the on-screen keys or computer keys A to L. Switch instrument at the top left. Your progress stays on this device.') : null,
+    first ? h('div.banner', 'Welcome! Plug in your MIDI keyboard (Chrome or Edge), or use the on-screen keys or computer keys A to L. Switch instrument at the top. Your progress stays on this device.') : null,
     h('section.card.hero',
       h('div.row.between',
         h('div', h('div.eyebrow', `${doneToday ? 'Done today · ' : ''}Today's riyaz · ${instName} · ${mins} min`), h('h2', { style: { fontSize: '28px', marginTop: '6px' } }, plan.title)),
@@ -79,8 +79,8 @@ function badgesCard() {
   const n = Object.keys(got).length;
   return h('section.card',
     h('div.row.between', h('h3', 'Badges'), h('span.small.muted', `${n} of ${game.BADGES.length}`)),
-    h('div.badges', [...game.BADGES].sort((a, b) => !!got[b.id] - !!got[a.id]).slice(0, 9).map((b) => h('div.badge' + (got[b.id] ? '.got' : ''), { title: b.desc }, h('i'), b.name))),
-    h('div.small.muted', 'Hover a badge to see how to earn it.')
+    h('div.badges', [...game.BADGES].sort((a, b) => !!got[b.id] - !!got[a.id]).slice(0, 9).map((b) => h('button.badge' + (got[b.id] ? '.got' : ''), { type: 'button', title: b.desc, onclick: () => toast(`${b.name}: ${b.desc}`, got[b.id] ? 'good' : '') }, h('i'), b.name))),
+    h('div.small.muted', 'Tap a badge to see how to earn it.')
   );
 }
 
@@ -107,6 +107,6 @@ function songsCard() {
   const songs = unlockedSongs().sort((a, b) => b.ready - a.ready).slice(0, 4);
   return h('section.card',
     h('div.row.between', h('h3', 'Songs'), h('a.small', { href: '#/songs' }, 'All songs')),
-    h('div.list', songs.map((x) => h('a.sub.row.between', { href: `#/song/${x.id}`, style: { color: 'var(--text)', padding: '12px', flexWrap: 'nowrap' } }, h('span', x.title), h('span.small', { style: { color: x.ready ? 'var(--teal)' : 'var(--muted)' } }, x.ready ? 'Ready' : 'Locked'))))
+    h('div.list', songs.map((x) => h('a.sub.row.between', { href: `#/song/${x.id}`, style: { color: 'var(--text)', padding: '12px', flexWrap: 'nowrap' } }, h('span', x.title), h('span.small', { style: { color: x.ready ? 'var(--teal)' : 'var(--muted)' } }, x.ready ? 'Ready' : x.after))))
   );
 }

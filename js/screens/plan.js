@@ -1,11 +1,14 @@
 // Builds today's session plan for the current instrument.
 import * as store from '../core/store.js';
-import { nextLesson, WARMUPS, lessonById } from '../data/lessons.js';
+import { nextLesson, WARMUPS, lessonById, lessonNumber } from '../data/lessons.js';
 import { BUILT_IN } from '../data/songs.js';
 
 export function unlockedSongs() {
   const done = store.get().lessonsDone;
-  return [...store.get().songs, ...BUILT_IN].map((s) => ({ ...s, ready: !s.needs || s.needs.every((n) => done[n]) }));
+  return [...store.get().songs, ...BUILT_IN].map((s) => {
+    const todo = (s.needs || []).find((n) => !done[n]);
+    return { ...s, ready: !todo, after: todo ? `After lesson ${lessonNumber(todo)}` : '' };
+  });
 }
 
 export function todaysPlan() {
