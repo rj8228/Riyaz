@@ -92,6 +92,21 @@ export function initQwerty() {
 }
 
 /**
+ * Run fn once the player plays these notes (any octave), so nobody has to reach for a
+ * button. Ignores the keys for a moment first, so the last thing played doesn't count.
+ */
+export function whenPlayed(notes, fn, { after = 700 } = {}) {
+  const want = [...new Set(notes.map((m) => m % 12))];
+  const from = performance.now() + after;
+  const off = on('on', () => {
+    if (performance.now() < from) return;
+    const now = held().map((m) => m % 12);
+    if (want.every((w) => now.includes(w))) off(), fn();
+  });
+  return off;
+}
+
+/**
  * Wait for the player to play a set of notes together (a chord) or a single note.
  * Resolves with { ok, played } once enough notes are down, judged by pitch class
  * when `anyOctave` is set.

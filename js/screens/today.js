@@ -67,6 +67,7 @@ function playCard() {
   return h('section.card',
     h('div.row.between', h('h3', 'Quick play'), h('a.small', { href: '#/games' }, 'All games')),
     h('div.list',
+      h('a.sub.row.between', { href: '#/warmup', style: { color: 'var(--text)', padding: '12px', flexWrap: 'nowrap' } }, h('span', { style: { whiteSpace: 'nowrap' } }, 'Warm-up'), h('span.small.muted', '8 pieces, hands on the keys')),
       h('a.sub.row.between', { href: '#/games/rain', style: { color: 'var(--text)', padding: '12px', flexWrap: 'nowrap' } }, h('span', { style: { whiteSpace: 'nowrap' } }, 'Note Rain'), h('span.small.muted', highs.rain ? `best ${highs.rain}` : 'catch falling notes')),
       h('a.sub.row.between', { href: '#/games/rush', style: { color: 'var(--text)', padding: '12px', flexWrap: 'nowrap' } }, h('span', { style: { whiteSpace: 'nowrap' } }, 'Chord Rush'), h('span.small.muted', highs.rush ? `best ${highs.rush}` : '60-second chord sprint')),
       h('a.sub.row.between', { href: '#/jam', style: { color: 'var(--text)', padding: '12px', flexWrap: 'nowrap' } }, h('span', { style: { whiteSpace: 'nowrap' } }, 'Jam with the band'), h('span.small.muted', 'nothing sounds wrong'))

@@ -28,6 +28,12 @@ Riyaz (Hindi/Urdu for daily music practice) is an app for teaching yourself pian
 - Use `add(view, ...)` from `ui.js` instead of `view.append(...)` when a child can be null: the browser's own `append` prints "null".
 - Phones (820px and below): fixed tab bar with a More sheet (`TABS` in `main.js`), and `keyboard()` shows part of its range with Lower/Higher buttons. Key colours: `target` = play now, `next` = coming up, `target2` = second colour (Jam chord tones).
 
+## Hands-free practice (v1.2)
+- Raj practises with both hands on a real keyboard (Casio, USB), so **nothing should need a click to move on**. The right notes advance the step; `input.whenPlayed(firstChord, start)` starts anything timed; lessons roll into the next one.
+- `js/core/notes.js`: `noteView(kb, events, { per })` draws sheet music and falling notes from one event list (`{ notes, lh, beats, label }`), with remembered show/hide toggles (`settings.notes`). `at(i)` waits on an event, `follow(fn)` moves with a clock.
+- `js/core/coach.js`: rule-based live feedback on timing, fingers landing together and quiet fingers.
+- `screens/warmup.js` + `LADDER` in `lessons.js`: 8 pieces in a row that get harder. Clefs and noteheads: `js/data/glyphs.js` (Bravura, OFL).
+
 ## Fun & fast-learning layer (v1.1)
 - Games (`screens/games.js`): Note Rain (falling notes, combos, lives, speeds up every 10 in a row), Chord Rush (60 s, pool = learned chords), Echo (Simon-style, keys go dark from 5 notes), Ear Duel (intervals + major/minor, streaks), Clock Spin (name the triad shape).
 - Jam (`screens/jam.js`): band loops a progression, scale keys glow gold and chord tones teal, rotating challenges every 4 bars.

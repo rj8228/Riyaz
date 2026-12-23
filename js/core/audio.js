@@ -204,6 +204,10 @@ export class BeatClock {
     const nearest = Math.round(rel);
     return { beat: nearest - this.countIn, off: (rel - nearest) * this.spb };
   }
+  /** Beats since the count-in ended (negative during it), or null when stopped. */
+  get pos() {
+    return this.timer ? (audioCtx().currentTime - this.t0) / this.spb - this.countIn : null;
+  }
   stop() {
     clearInterval(this.timer);
     this.timer = null;

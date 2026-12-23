@@ -3,7 +3,8 @@ const KEY = 'riyaz.v1';
 
 const defaults = () => ({
   instrument: 'piano',
-  settings: { volume: 0.6, echo: true, sessionMinutes: 15, spotifyClientId: '' },
+  settings: { volume: 0.6, echo: true, sessionMinutes: 15, spotifyClientId: '', notes: { staff: true, fall: true, names: true } },
+  warmup: 0, // how far through the warm-up ladder
   voice: { low: null, high: null }, // MIDI range
   lessonsDone: {}, // id → { at, accuracy }
   reviews: {}, // itemId → { box, due, label }

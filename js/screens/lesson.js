@@ -6,6 +6,8 @@ import { run } from './exercises.js';
 import { parseChord } from '../core/theory.js';
 import * as game from '../core/game.js';
 import { confetti, sfx } from '../core/fx.js';
+import * as input from '../core/input.js';
+import { onLeave } from '../core/scope.js';
 
 /** Runs a lesson inside `root`. Resolves with average accuracy. Used by the session too. */
 export async function runLesson(root, lesson, { compact = false, onExit = null } = {}) {
@@ -52,13 +54,29 @@ function showResult(root, lesson, acc) {
   const list = allLessons();
   const next = list[list.findIndex((l) => l.id === lesson.id) + 1];
   clear(root);
+  // carry on to the next lesson without a click, unless asked to stay
+  let left = 6;
+  const line = h('p.lead');
+  const go = () => (location.hash = `#/lesson/${next.id}`);
+  const stay = () => (clearInterval(timer), offKey?.(), (line.textContent = 'Take your time.'), stayBtn.remove());
+  const stayBtn = h('button.btn', { type: 'button', onclick: stay }, 'Stay here');
+  const tell = () => (line.textContent = `Next up: ${next.title}. Play any key to start, or wait ${left} s.`);
+  let timer, offKey;
+  if (next) {
+    tell();
+    timer = setInterval(() => (--left <= 0 ? go() : tell()), 1000);
+    const from = performance.now() + 900;
+    offKey = input.on('on', () => performance.now() > from && go());
+    onLeave(() => (clearInterval(timer), offKey()));
+  }
   root.append(
     h('div.card.hero', { style: { alignItems: 'flex-start' } },
       h('div.eyebrow', 'Lesson complete'),
       h('h1', lesson.title),
       h('div.stars', { style: { fontSize: '32px' } }, [1, 2, 3].map((i) => h('span' + (i <= game.starsFor(acc) ? '' : '.off'), '★'))),
       h('p.lead', `Accuracy ${Math.round(acc * 100)}%. It's added to your reviews so it comes back in a few days.`),
-      h('div.row', next ? h('a.btn.primary', { href: `#/lesson/${next.id}` }, `Next: ${next.title}`) : null, h('a.btn', { href: '#/path' }, 'Back to the path'))
+      line,
+      h('div.row', next ? h('a.btn.primary', { href: `#/lesson/${next.id}` }, `Next: ${next.title}`) : '', next ? stayBtn : '', h('a.btn', { href: '#/path' }, 'Back to the path'))
     )
   );
 }

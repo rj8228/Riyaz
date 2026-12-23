@@ -23,11 +23,13 @@ const ROUTES = {
   settings: () => import('./screens/settings.js'),
   games: () => import('./screens/games.js'),
   jam: () => import('./screens/jam.js'),
+  warmup: () => import('./screens/warmup.js'),
 };
 
 const NAV = {
   piano: [
     ['', 'Today'],
+    ['warmup', 'Warm-up'],
     ['path', 'Path & lessons'],
     ['clock', 'Theory clock'],
     ['songs', 'Songs'],

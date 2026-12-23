@@ -7,12 +7,26 @@ import { parseChord, voiceChord, bassNote, mod12, PRETTY, midiToName, detectChor
 import * as game from '../core/game.js';
 import { sfx, pop } from '../core/fx.js';
 import { onLeave, whileHere } from '../core/scope.js';
+import { noteView, reveal } from '../core/notes.js';
+import { coach } from '../core/coach.js';
 
+// Nothing here needs a click to move on: playing the right thing does it.
 function shell(box, prompt) {
   const fb = h('div.feedback');
   const actions = h('div.row');
-  box.append(h('p.lead', prompt), fb, actions);
-  return { fb, actions };
+  const bar = h('div.row.between', fb);
+  box.append(h('p.lead', prompt), bar, actions);
+  return { fb, actions, bar };
+}
+/** Sheet music, falling notes and the piano for a list of events. */
+function stage(box, { bar, actions }, events, range, per = 4) {
+  const kb = keyboard(range);
+  const view = noteView(kb, events, { per });
+  bar.appendChild(view.tools);
+  box.insertBefore(view.el, actions);
+  box.insertBefore(kb.el, actions);
+  reveal(bar, kb);
+  return { kb, view, close: () => (view.destroy(), kb.destroy()) };
 }
 function skipBtn(actions, resolve, cleanup) {
   actions.appendChild(h('button.btn.ghost.sm', { type: 'button', onclick: () => (cleanup(), resolve({ accuracy: 0, skipped: true })) }, 'Skip'));
@@ -23,24 +37,77 @@ const rangeFor = (notes) => {
   return { from: Math.min(48, lo - (lo % 12)), to: Math.max(72, hi + (12 - (hi % 12)) % 12) };
 };
 
+/** Listen, then copy it. Copying it moves on; so does waiting, if nobody plays. */
 export function hear(box, step) {
   return new Promise((resolve) => {
-    const { fb, actions } = shell(box, step.label || 'Listen');
-    const go = () => {
-      if (step.chord) {
-        audio.play(voiceChord(step.chord), { dur: 1.6 });
-        audio.play(bassNote(step.chord), { dur: 1.6 });
-      } else if (step.seq) audio.playSequence(step.seq.map((m) => ({ midi: m, beats: 0.5 })), 100);
-      else if (step.notes) step.notes.forEach((m, i) => audio.play(m, { when: audio.now() + i * 0.6, dur: 0.55 }));
+    const ui = shell(box, step.label || 'Listen');
+    const { fb, actions } = ui;
+    const together = !!step.chord;
+    const notes = together ? voiceChord(step.chord) : step.seq || step.notes || [];
+    const gap = step.seq ? 0.6 : 0.8; // seconds per note
+    const events = together ? [{ notes, beats: 4, label: step.chord }] : notes.map((m) => ({ notes: [m], beats: 1 }));
+    const { kb, view, close } = stage(box, ui, events, rangeFor(notes));
+    let i = 0,
+      idle = null,
+      later = null,
+      touched = false,
+      over = false;
+    const left = new Set();
+    const want = () => {
+      kb.target(together ? notes : [notes[i]]);
+      view.at(i);
     };
-    const notes = step.chord ? voiceChord(step.chord) : step.seq || step.notes || [];
-    const kb = keyboard({ ...rangeFor(notes) });
+    const finish = () => {
+      if (over) return;
+      over = true;
+      close();
+      cleanup();
+      resolve({ accuracy: 1 });
+    };
+    const go = () => {
+      clearTimeout(idle);
+      clearTimeout(later);
+      audio.allOff();
+      const t0 = audio.now() + 0.15;
+      if (together) audio.play([...notes, bassNote(step.chord)], { when: t0, dur: 1.6 });
+      else notes.forEach((m, k) => audio.play(m, { when: t0 + k * gap, dur: gap * 0.95 }));
+      const length = together ? 1.6 : notes.length * gap;
+      if (!touched) view.follow(() => (audio.now() - t0) / (together ? 0.4 : gap));
+      feedback(fb, 'Listen…', 'hint');
+      later = setTimeout(() => {
+        if (touched) return;
+        want();
+        feedback(fb, 'Your turn: play it back.', 'hint');
+        idle = setTimeout(finish, 9000);
+      }, length * 1000 + 250);
+    };
+    const off = input.on('on', (m) => {
+      if (over || i >= notes.length) return;
+      clearTimeout(idle);
+      if (!touched) (touched = true), want();
+      if (together) {
+        if (notes.map(mod12).includes(mod12(m))) kb.flash(m, 'hit'), left.add(mod12(m));
+        if (left.size < notes.length) return;
+        i = notes.length;
+      } else if (mod12(m) === mod12(notes[i])) {
+        kb.flash(m, 'hit');
+        i++;
+        if (i < notes.length) return want();
+      } else return feedback(fb, `Next is ${PRETTY[mod12(notes[i])]}.`, 'hint');
+      view.at(events.length);
+      feedback(fb, 'That\'s it!', 'good');
+      setTimeout(finish, 450);
+    });
+    const cleanup = () => {
+      clearTimeout(idle);
+      clearTimeout(later);
+      off();
+    };
+    onLeave(() => (cleanup(), close()));
+    actions.append(h('button.btn.sm', { type: 'button', onclick: go }, 'Play again'), h('button.btn.ghost.sm', { type: 'button', onclick: finish }, 'Skip'));
     kb.target(notes);
-    onLeave(() => kb.destroy());
-    box.insertBefore(kb.el, fb);
-    actions.append(h('button.btn', { type: 'button', onclick: go }, 'Play again'), h('button.btn.primary', { type: 'button', onclick: () => (kb.destroy(), resolve({ accuracy: 1 })) }, 'Got it'));
-    feedback(fb, 'Listen, then press Got it.', 'hint');
-    setTimeout(go, 250);
+    const start = setTimeout(go, 250);
+    onLeave(() => clearTimeout(start));
   });
 }
 
@@ -48,7 +115,7 @@ export function find(box, step) {
   return new Promise((resolve) => {
     const { fb, actions } = shell(box, step.prompt);
     const kb = keyboard({ from: 36, to: 84 });
-    box.insertBefore(kb.el, fb);
+    box.insertBefore(kb.el, actions);
     const found = new Set();
     let wrong = 0;
     const off = input.on('on', (m) => {
@@ -72,47 +139,73 @@ export function find(box, step) {
 }
 
 /** Play notes in order. Waits for each note (Learning Mode from the old app). */
-export function seq(box, step, { showTargets = true } = {}) {
+export const seq = (box, step) => playEvents(box, { ...step, events: step.notes.map((m) => ({ notes: [m], beats: step.beats || 1 })) });
+
+/**
+ * Play a list of events (notes, chords, or both hands), waiting for each one.
+ * Any octave counts. Resolves as soon as the last one is right.
+ */
+export function playEvents(box, { events, prompt, per = 4 }) {
   return new Promise((resolve) => {
-    const { fb, actions } = shell(box, step.prompt);
-    const notes = step.notes;
-    const kb = keyboard({ ...rangeFor(notes) });
-    box.insertBefore(kb.el, fb);
-    const strip = h('div.pills');
-    const chips = notes.map((m) => h('span.pill', PRETTY[mod12(m)]));
-    strip.append(...chips);
-    box.insertBefore(strip, fb);
+    const ui = shell(box, prompt);
+    const { fb, actions } = ui;
+    const all = (e) => [...e.notes, ...(e.lh || [])];
+    const { kb, view, close } = stage(box, ui, events, rangeFor(events.flatMap(all)), per);
+    const c = coach();
+    box.insertBefore(c.el, kb.el);
     let i = 0,
-      wrong = 0;
-    const anyOct = step.anyOctave !== false;
+      wrong = 0,
+      need = [],
+      got = [];
+    const names = (ms) => ms.map((m) => PRETTY[mod12(m)]).join(' ');
     const show = () => {
-      chips.forEach((c, k) => (c.className = 'pill' + (k < i ? ' done' : k === i ? ' on' : '')));
-      if (showTargets) kb.target(i < notes.length ? [notes[i]] : []);
+      need = events[i] ? all(events[i]) : [];
+      got = [];
+      kb.target(need);
+      kb.target(events[i + 1] ? all(events[i + 1]) : [], { cls: 'next' });
+      view.at(i);
     };
     show();
-    const off = input.on('on', (m) => {
-      if (i >= notes.length) return;
-      const ok = anyOct ? mod12(m) === mod12(notes[i]) : m === notes[i];
-      if (ok) {
-        kb.flash(m, 'hit');
-        i++;
-        show();
-        if (i >= notes.length) {
-          feedback(fb, wrong === 0 ? 'Perfect!' : `Done, with ${wrong} slip${wrong > 1 ? 's' : ''}.`, 'good');
-          sfx(wrong === 0 ? 'great' : 'good');
-          if (wrong === 0) pop('Perfect!', { cls: 'combo' });
-          setTimeout(() => (cleanup(), resolve({ accuracy: notes.length / (notes.length + wrong) })), 700);
-        } else feedback(fb, '', '');
-      } else {
+    const off = input.on('on', (m, v, t, source) => {
+      if (i >= events.length) return;
+      const k = need.findIndex((n) => mod12(n) === mod12(m));
+      if (k < 0) {
+        // a note of this chord played twice is not a mistake
+        if (all(events[i]).some((n) => mod12(n) === mod12(m))) return;
         wrong++;
-        game.recordNote(mod12(notes[i]), false);
+        game.recordNote(mod12(need[0]), false);
         kb.flash(m, 'miss');
-        feedback(fb, `That was ${PRETTY[mod12(m)]}, the next note is ${PRETTY[mod12(notes[i])]}.`, 'bad');
+        view.wrong(m);
+        view.mark(i, false);
+        return feedback(fb, `That was ${PRETTY[mod12(m)]}. ${need.length > 1 ? 'You need' : 'Next is'} ${names(need)}.`, 'bad');
       }
+      kb.flash(m, 'hit');
+      need.splice(k, 1);
+      got.push({ m, v, t: performance.now(), midi: source === 'midi' });
+      if (need.length) return;
+      c.hit(events[i].beats, got);
+      view.mark(i, true);
+      i++;
+      show();
+      if (i < events.length) return feedback(fb, '', '');
+      const accuracy = events.length / (events.length + wrong);
+      const advice = c.advice(accuracy);
+      c.say(advice);
+      feedback(fb, wrong === 0 ? 'Perfect!' : `Done, with ${wrong} slip${wrong > 1 ? 's' : ''}.`, 'good');
+      sfx(wrong === 0 ? 'great' : 'good');
+      if (wrong === 0) pop('Perfect!', { cls: 'combo' });
+      setTimeout(() => (cleanup(), resolve({ accuracy, advice })), 900);
     });
-    const cleanup = () => (off(), kb.destroy());
+    const cleanup = () => (off(), close());
     onLeave(cleanup);
-    actions.appendChild(h('button.btn.sm', { type: 'button', onclick: () => audio.playSequence(notes.map((m) => ({ midi: m, beats: 0.5 })), 100) }, 'Hear it'));
+    const hearIt = () => {
+      let at = audio.now() + 0.05;
+      for (const e of events) {
+        audio.play(all(e), { when: at, dur: e.beats * 0.55 });
+        at += e.beats * 0.6;
+      }
+    };
+    actions.appendChild(h('button.btn.sm', { type: 'button', onclick: hearIt }, 'Hear it'));
     skipBtn(actions, resolve, cleanup);
   });
 }
@@ -120,17 +213,17 @@ export function seq(box, step, { showTargets = true } = {}) {
 /** Play a chord (any inversion/octave). Keeps going until it's right. */
 export function chord(box, step) {
   return new Promise((resolve) => {
-    const { fb, actions } = shell(box, step.prompt);
+    const ui = shell(box, step.prompt);
+    const { fb, actions } = ui;
     const c = parseChord(step.chord);
     const notes = voiceChord(c);
-    const kb = keyboard({ from: 48, to: 76 });
+    const { kb, view, close } = stage(box, ui, [{ notes, beats: 4, label: step.chord }], { from: 48, to: 79 });
     kb.target(notes);
-    box.insertBefore(kb.el, fb);
     let tries = 0,
       alive = true;
     const cleanup = () => {
       alive = false;
-      kb.destroy();
+      close();
     };
     onLeave(cleanup);
     (async function loop() {
@@ -141,6 +234,7 @@ export function chord(box, step) {
         game.recordChord(step.chord, r.ok);
         if (r.ok) {
           sfx('good');
+          view.mark(0, true);
           feedback(fb, `Yes! That's ${c.long}.`, 'good');
           await sleep(800);
           if (!alive) return;
@@ -148,8 +242,9 @@ export function chord(box, step) {
           return resolve({ accuracy: 1 / tries });
         }
         const got = detectChord(r.played);
+        r.played.filter((m) => !c.pcs.includes(mod12(m))).forEach((m) => (kb.flash(m, 'miss'), view.wrong(m)));
         const missing = c.pcs.filter((p) => !r.played.map(mod12).includes(p)).map((p) => PRETTY[p]);
-        feedback(fb, got ? `That's ${got.name}. ` : missing.length ? `Missing ${missing.join(', ')}. ` : 'An extra note crept in. ', 'bad');
+        feedback(fb, `${got ? `That's ${got.name}.` : missing.length ? `Missing ${missing.join(', ')}.` : 'An extra note crept in.'} ${step.chord} is ${c.pcs.map((p) => PRETTY[p]).join(' ')}.`, 'bad');
         await new Promise((res) => {
           const off = input.on('off', () => {
             if (input.held().length === 0) off(), res();
@@ -165,15 +260,16 @@ export function chord(box, step) {
 /** Chord changes on beat 1 with a click: the core skill for play & sing. */
 export function changes(box, step) {
   return new Promise((resolve) => {
-    const { fb, actions } = shell(box, step.prompt);
+    const ui = shell(box, step.prompt);
+    const { fb, actions } = ui;
     const chords = step.chords;
     const bars = step.bars || chords.length * 2;
     const per = step.beatsPerBar || 4;
     const bar = h('div.chordbar', chords.map((c) => h('div.c', c)));
     const dots = h('div.beatdots', Array.from({ length: per }, (_, i) => h('span' + (i === 0 ? '.one' : ''))));
-    const kb = keyboard({ from: 48, to: 76 });
-    box.insertBefore(h('div.row.between', bar, dots), fb);
-    box.insertBefore(kb.el, fb);
+    box.insertBefore(h('div.row.between', bar, dots), ui.bar);
+    const events = Array.from({ length: bars }, (_, i) => ({ notes: voiceChord(chords[i % chords.length]), beats: per, label: chords[i % chords.length] }));
+    const { kb, view, close } = stage(box, ui, events, { from: 48, to: 79 }, per);
     let results = [];
     let curBar = -1;
     const clock = new audio.BeatClock({
@@ -188,7 +284,7 @@ export function changes(box, step) {
           const ci = curBar % chords.length;
           [...bar.children].forEach((el, i) => (el.className = 'c' + (i === ci ? ' now' : i === (ci + 1) % chords.length ? ' next' : '')));
           kb.target(voiceChord(chords[ci]));
-          if (results[curBar - 1] === undefined && curBar > 0) results[curBar - 1] = { ok: false, late: true };
+          if (results[curBar - 1] === undefined && curBar > 0) (results[curBar - 1] = { ok: false, late: true }), view.mark(curBar - 1, false);
         }
         if (b % per === per - 1) {
           const nxt = chords[(curBar + 1) % chords.length];
@@ -209,25 +305,44 @@ export function changes(box, step) {
       const now = [...new Set(window0.map((x) => mod12(x.m)))];
       if (want.every((p) => now.includes(p))) {
         results[barN] = { ok: true, off: o };
+        view.mark(barN, true);
         const ms = Math.round(o * 1000);
         feedback(fb, Math.abs(ms) < 90 ? 'On the beat!' : ms < 0 ? `${-ms} ms early` : `${ms} ms late`, Math.abs(ms) < 150 ? 'good' : 'hint');
       }
     });
-    const cleanup = () => (clock.stop(), off(), kb.destroy());
+    let waiting = null,
+      moveOn = null;
+    const cleanup = () => (clock.stop(), off(), waiting?.(), clearTimeout(moveOn), close());
     onLeave(cleanup);
     const finish = () => {
       clock.stop();
       const good = results.filter((r) => r && r.ok && Math.abs(r.off) < 0.2).length;
       for (let b = 1; b < bars; b++) game.recordChange(chords[(b - 1) % chords.length], chords[b % chords.length], !!(results[b] && results[b].ok && Math.abs(results[b].off) < 0.2));
       if (good >= bars * 0.9) sfx('great');
-      feedback(fb, `${good} of ${bars} changes on time.`, good >= bars * 0.7 ? 'good' : 'hint');
+      const pass = good >= bars * 0.7;
+      feedback(fb, `${good} of ${bars} changes on time. ${pass ? 'Moving on…' : `Once more: play ${chords[0]} to start.`}`, pass ? 'good' : 'hint');
+      view.at(bars);
       clear(actions);
+      const next = () => (cleanup(), resolve({ accuracy: good / bars }));
+      if (pass) moveOn = setTimeout(next, 2200);
+      else ready();
       actions.append(
-        h('button.btn', { type: 'button', onclick: () => (clear(actions), (results = []), start()) }, 'Try again'),
-        h('button.btn.primary', { type: 'button', onclick: () => (cleanup(), resolve({ accuracy: good / bars })) }, 'Continue')
+        h('button.btn', { type: 'button', onclick: () => start() }, 'Try again'),
+        h('button.btn.primary', { type: 'button', onclick: next }, 'Continue')
       );
     };
+    // playing the first chord starts the count-in, so your hands stay on the keys
+    const ready = () => {
+      kb.target(events[0].notes);
+      waiting = input.whenPlayed(events[0].notes, start);
+    };
     const start = () => {
+      waiting?.();
+      clearTimeout(moveOn);
+      clear(actions);
+      results = [];
+      view.unmark();
+      view.follow(() => clock.pos ?? 0);
       feedback(fb, 'Get ready…', 'hint');
       clock.start(per);
       skipBtn(actions, resolve, cleanup);
@@ -235,7 +350,10 @@ export function changes(box, step) {
     const clear = (el) => {
       while (el.firstChild) el.removeChild(el.firstChild);
     };
-    actions.append(h('button.btn.primary', { type: 'button', onclick: () => (clear(actions), start()) }, 'Start'), h('span.muted.small', `${step.bpm || 60} BPM · ${bars} bars`));
+    actions.append(h('button.btn', { type: 'button', onclick: () => start() }, 'Start'), h('span.muted.small', `${step.bpm || 60} BPM · ${bars} bars`));
+    feedback(fb, `Play ${chords[0]} to start.`, 'hint');
+    view.at(0);
+    ready();
   });
 }
 
@@ -249,7 +367,7 @@ export function earPhrase(box, step = {}) {
     const { fb, actions } = shell(box, step.prompt || `Listen to ${len} notes starting on C, then play them back. The keys stay dark: use your ear.`);
     const kb = keyboard({ from: 55, to: 72 });
     kb.target([60], { cls: 'target2' });
-    box.insertBefore(kb.el, fb);
+    box.insertBefore(kb.el, actions);
     const hearIt = () => audio.playSequence(notes.map((m) => ({ midi: m, beats: 0.6 })), 90);
     let i = 0,
       wrong = 0;
@@ -274,7 +392,7 @@ export function earPhrase(box, step = {}) {
   });
 }
 
-export const RUNNERS = { hear, find, seq, chord, changes, ear: earPhrase };
+export const RUNNERS = { hear, find, seq, events: playEvents, chord, changes, ear: earPhrase };
 export function run(box, step) {
   const fn = RUNNERS[step.type];
   return fn ? whileHere(fn(box, step)) : Promise.resolve({ accuracy: 1 });

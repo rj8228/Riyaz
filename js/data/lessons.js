@@ -158,3 +158,26 @@ export const WARMUPS = [
   { id: 'w3', title: 'Alberti bass in C', notes: [48, 55, 52, 55, 48, 55, 52, 55] },
   { id: 'w4', title: 'C and G broken chords', notes: [60, 64, 67, 64, 59, 62, 67, 62, 60] },
 ];
+
+// The Warm-up screen: short pieces that get harder, one new idea at a time.
+const run = (...notes) => notes.map((m) => ({ notes: [m], beats: 1 }));
+const chords = (list) => list.map(([label, ...notes]) => ({ notes, beats: 2, label }));
+const C = ['C', 60, 64, 67], F = ['F', 65, 69, 72], G = ['G', 67, 71, 74], Am = ['Am', 57, 60, 64];
+export const LADDER = [
+  { title: 'Five fingers, up and down', tip: 'Thumb on middle C. One finger per key.', events: run(60, 62, 64, 65, 67, 65, 64, 62, 60) },
+  { title: 'Skipping', tip: 'Miss out a finger each time: C E, D F, E G.', events: run(60, 64, 62, 65, 64, 67, 65, 62, 60) },
+  { title: 'C chord, one note at a time', tip: 'Fingers 1, 3 and 5. This is the C chord, spread out.', events: run(60, 64, 67, 64, 60, 64, 67, 64, 60) },
+  { title: 'C chord, all together', tip: 'Now press the three notes at the same moment, four times.', events: chords([C, C, C, C]) },
+  { title: 'Rolling C to F', tip: 'Same hand shape. Slide it up to F, then come home.', events: run(60, 64, 67, 64, 65, 69, 72, 69, 67, 64, 60) },
+  { title: 'C, F, G, C', tip: 'Keep the hand shape and move the whole hand.', events: chords([C, F, G, C]) },
+  { title: 'Five fingers in G', tip: 'The same run, starting on G.', events: run(67, 69, 71, 72, 74, 72, 71, 69, 67) },
+  { title: 'C, G, Am, F', tip: 'The four chords in Let It Be and Raabta. Look at the next one before you move.', events: chords([C, G, Am, F]) },
+  { title: 'Left hand: rocking bass', tip: 'Left hand, low C. Little finger, thumb, middle, thumb.', events: run(48, 55, 52, 55, 48, 55, 52, 55, 48) },
+  { title: 'C, G, Am, F, twice', tip: 'Twice round without stopping.', events: chords([C, G, Am, F, C, G, Am, F]) },
+  {
+    title: 'Two hands',
+    tip: 'Teal notes are for the left hand, gold for the right. Start each group together.',
+    events: [[60, 48], [64], [67], [64], [65, 53], [69], [72], [69], [67, 55], [71], [74], [71], [60, 48]].map(([m, l]) => ({ notes: [m], lh: l ? [l] : [], beats: 1 })),
+  },
+  { title: 'C major scale', tip: 'Tuck your thumb under after E, so it plays F.', events: run(60, 62, 64, 65, 67, 69, 71, 72, 71, 69, 67, 65, 64, 62, 60) },
+];
