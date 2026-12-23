@@ -47,6 +47,7 @@ function playScreen(view, g) {
   };
   async function go() {
     clear(stage);
+    clear(hud);
     audio.audioCtx();
     const ctrl = { alive: true };
     stopper = () => (ctrl.alive = false);
@@ -99,8 +100,10 @@ async function noteRain(stage, hud, ctrl) {
     stage.append(h('p.muted', 'Pick your notes:'), choose);
   });
   clear(stage);
-  const from = 55,
-    to = 79;
+  // phones show one octave, so each lane stays wide enough to tap
+  const small = innerWidth < 600;
+  const from = small ? 60 : 55,
+    to = small ? 72 : 79;
   const wrap = h('div.rain');
   const cv = h('canvas', { width: 1000, height: 380 });
   wrap.appendChild(cv);

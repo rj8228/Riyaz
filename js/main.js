@@ -4,8 +4,9 @@ import * as audio from './core/audio.js';
 import * as store from './core/store.js';
 import * as mic from './core/mic.js';
 import * as spotify from './core/spotify.js';
-import { h, clear } from './core/ui.js';
+import { h, svg, clear } from './core/ui.js';
 import * as game from './core/game.js';
+import { leave } from './core/scope.js';
 
 const ROUTES = {
   '': () => import('./screens/today.js'),
@@ -61,7 +62,26 @@ const NAV = {
   ],
 };
 
+// The phone tab bar: four main places per instrument, and More for the rest.
+const TABS = {
+  piano: [['', 'Today'], ['path', 'Path'], ['songs', 'Songs'], ['games', 'Games']],
+  uke: [['', 'Today'], ['uke', 'Strum'], ['songs', 'Songs'], ['games', 'Games']],
+  voice: [['', 'Today'], ['voice', 'Voice'], ['songs', 'Songs'], ['games', 'Games']],
+};
+const ICONS = {
+  Today: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z',
+  Path: 'M6 20a2 2 0 100-4 2 2 0 000 4zM18 8a2 2 0 100-4 2 2 0 000 4zM8 18h6a3 3 0 000-6h-4a3 3 0 010-6h6',
+  Strum: 'M7 4v13M12 4v16M17 4v13M9 17l3 3 3-3',
+  Voice: 'M12 3a3 3 0 013 3v5a3 3 0 01-6 0V6a3 3 0 013-3zM6 11a6 6 0 0012 0M12 17v4',
+  Songs: 'M9 18V6l10-2v12M9 18a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0zM19 16a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z',
+  Games: 'M13 3L5 14h6l-1 7 8-11h-6z',
+  More: 'M5 7h14M5 12h14M5 17h14',
+};
+// pages that live under another tab
+const PARENT = { session: '', lesson: 'path', song: 'songs' };
+
 const view = document.getElementById('view');
+const tabBar = document.querySelector('.tabs');
 let cleanup = null;
 let renderSeq = 0;
 
@@ -84,8 +104,24 @@ function drawNav() {
   const cur = location.hash.replace(/^#\/?/, '').split('/')[0];
   for (const n of NAV[inst]) {
     if (n === '-') links.appendChild(h('div.sep'));
-    else links.appendChild(h('a' + (n[0] === cur ? '.on' : ''), { href: '#/' + n[0] }, n[1]));
+    else links.appendChild(h('a' + (n[0] === cur ? '.on' : '') + (TABS[inst].some(([id]) => id === n[0]) ? '.in-tabs' : ''), { href: '#/' + n[0] }, n[1]));
   }
+}
+
+const icon = (name) => svg('svg', { viewBox: '0 0 24 24', width: 24, height: 24, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' }, svg('path', { d: ICONS[name] }));
+function drawTabs() {
+  const cur = location.hash.replace(/^#\/?/, '').split('/')[0];
+  const at = PARENT[cur] ?? cur;
+  const list = TABS[store.get().instrument];
+  const inTabs = list.some(([id]) => id === at);
+  clear(tabBar).append(
+    ...list.map(([id, name]) => h('a' + (id === at ? '.on' : ''), { href: '#/' + id, 'aria-current': id === at ? 'page' : null }, icon(name), name)),
+    h('button' + (inTabs ? '' : '.on'), { type: 'button', id: 'more', 'aria-controls': 'menu', 'aria-expanded': 'false', onclick: () => setMenu(!document.body.classList.contains('menu-open')) }, icon('More'), 'More')
+  );
+}
+function setMenu(open) {
+  document.body.classList.toggle('menu-open', open);
+  document.getElementById('more')?.setAttribute('aria-expanded', String(open));
 }
 
 async function route() {
@@ -98,13 +134,18 @@ async function route() {
     } catch {}
     cleanup = null;
   }
+  leave();
   audio.allOff();
+  setMenu(false);
   drawNav();
+  drawTabs();
   clear(view);
   try {
     const mod = await loader();
     if (seq !== renderSeq) return;
-    cleanup = (await mod.render(view, params.map(decodeURIComponent))) || null;
+    const done = (await mod.render(view, params.map(decodeURIComponent))) || null;
+    if (seq !== renderSeq) return void done?.();
+    cleanup = done;
   } catch (e) {
     console.error(e);
     view.appendChild(h('div.card', h('h2', 'Something went wrong'), h('p.muted', String(e.message || e))));
@@ -149,6 +190,9 @@ async function boot() {
     console.warn('Spotify login failed', e);
   }
   window.addEventListener('hashchange', route);
+  document.querySelector('.shade').addEventListener('click', () => setMenu(false));
+  document.querySelector('.links').addEventListener('click', () => setMenu(false));
+  window.addEventListener('keydown', (e) => e.key === 'Escape' && setMenu(false));
   route();
 }
 boot();

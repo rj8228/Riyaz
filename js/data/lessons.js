@@ -142,6 +142,11 @@ export const UNITS = [
 
 export const allLessons = () => UNITS.flatMap((u) => u.lessons.map((l) => ({ ...l, unit: u })));
 export const lessonById = (id) => allLessons().find((l) => l.id === id);
+/** 'u2l3' → '2.3', as shown on the Path. */
+export function lessonNumber(id) {
+  const ui = UNITS.findIndex((u) => u.lessons.some((l) => l.id === id));
+  return `${ui + 1}.${UNITS[ui].lessons.findIndex((l) => l.id === id) + 1}`;
+}
 export function nextLesson(done) {
   return allLessons().find((l) => !done[l.id]) || allLessons().at(-1);
 }

@@ -28,6 +28,7 @@ export function setVolume(v) {
 export const getVolume = () => volume;
 
 const held = new Map(); // midi → voice, for sustained (keyboard) notes
+const scheduled = new Set(); // voices with a set length, so allOff can stop them too
 
 function pianoVoice(midi, velocity = 90, when = 0, dur = null) {
   const ac = audioCtx();
@@ -74,8 +75,11 @@ function pianoVoice(midi, velocity = 90, when = 0, dur = null) {
       oscs.forEach((o) => o.stop(s + 0.6));
     },
   };
-  if (dur != null) voice.stop(t + dur);
-  else oscs.forEach((o) => o.stop(t + decay + 1.6));
+  if (dur != null) {
+    voice.stop(t + dur);
+    scheduled.add(voice);
+    oscs[0].onended = () => scheduled.delete(voice);
+  } else oscs.forEach((o) => o.stop(t + decay + 1.6));
   return voice;
 }
 
@@ -116,6 +120,8 @@ export function noteOff(midi) {
 export function allOff() {
   held.forEach((v) => v.stop());
   held.clear();
+  scheduled.forEach((v) => v.stop());
+  scheduled.clear();
 }
 /** Play a note (or array of notes) now or at a given audio time. */
 export function play(notes, { when = 0, dur = 0.8, velocity = 85, instrument = 'piano' } = {}) {
@@ -175,6 +181,7 @@ export class BeatClock {
     const ac = audioCtx();
     this.t0 = ac.currentTime + 0.15;
     this.next = this.t0;
+    this.countIn = countIn;
     this.beat = -countIn;
     this.timer = setInterval(() => this.tick(), 25);
     this.tick();
@@ -191,11 +198,11 @@ export class BeatClock {
       this.next += this.spb;
     }
   }
-  /** Seconds offset of audio time t from the nearest beat (negative = early). */
+  /** Nearest beat to audio time t (0 = first beat after the count-in) and how far off it is in seconds (negative = early). */
   offset(t) {
     const rel = (t - this.t0) / this.spb;
     const nearest = Math.round(rel);
-    return { beat: nearest, off: (rel - nearest) * this.spb };
+    return { beat: nearest - this.countIn, off: (rel - nearest) * this.spb };
   }
   stop() {
     clearInterval(this.timer);

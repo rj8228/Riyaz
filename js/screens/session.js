@@ -7,56 +7,55 @@ import { runLesson } from './lesson.js';
 import { lessonById } from '../data/lessons.js';
 import * as game from '../core/game.js';
 import { confetti, sfx } from '../core/fx.js';
+import { onLeave, whileHere } from '../core/scope.js';
 
-export async function render(view) {
+export function render(view) {
   const plan = todaysPlan();
   const t0 = Date.now();
-  let alive = true;
   const bar = h('div.progress', plan.steps.map(() => h('span')));
-  const labels = h('div.row', { style: { gap: '8px', flex: '1', minWidth: '280px' } });
+  const labels = h('div.session-labels');
   const timer = h('span', { style: { font: "600 18px 'Space Grotesk'" } });
   const exit = h('a.small.muted', { href: '#/' }, 'Exit session');
   const stage = h('div', { style: { display: 'flex', flexDirection: 'column', gap: '18px' } });
-  view.append(h('header.row', exit, h('div', { style: { flex: 1, minWidth: '260px', display: 'flex', flexDirection: 'column', gap: '6px' } }, bar, labels), timer), stage);
+  view.append(h('header.session-head', exit, h('div.session-steps', bar, labels), timer), stage);
   const planned = plan.steps.reduce((a, s) => a + s.mins, 0) * 60;
   const tick = setInterval(() => {
     const left = Math.max(0, planned - Math.round((Date.now() - t0) / 1000));
     timer.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} left`;
   }, 500);
-  plan.steps.forEach((s, i) => labels.appendChild(h('span.small.muted', { style: { flex: 1 } }, `${i + 1} · ${s.name}`)));
+  plan.steps.forEach((s, i) => labels.appendChild(h('span.small.muted', `${i + 1} · ${s.name}`)));
 
-  const results = [];
-  for (let i = 0; i < plan.steps.length && alive; i++) {
-    [...bar.children].forEach((s, k) => (s.className = k < i ? 'done' : k === i ? 'now' : ''));
-    [...labels.children].forEach((s, k) => (s.style.color = k === i ? 'var(--saffron)' : k < i ? 'var(--teal)' : ''));
-    clear(stage);
-    const step = plan.steps[i];
-    const r = await runStep(stage, step);
-    if (!alive) return;
-    results.push(r?.accuracy ?? 1);
-  }
-  clearInterval(tick);
-  if (!alive) return;
-  [...bar.children].forEach((s) => (s.className = 'done'));
-  const minutes = Math.max(1, Math.round((Date.now() - t0) / 60000));
-  const acc = Math.round((results.reduce((a, b) => a + b, 0) / results.length) * 100);
-  store.logSession(minutes, plan.steps.length, acc);
-  confetti(120);
-  sfx('level');
-  game.award(40 + Math.round(acc / 5), 'riyaz done');
-  clear(stage);
-  stage.appendChild(
-    h('section.card.hero', { style: { alignItems: 'flex-start' } },
-      h('div.eyebrow', 'Riyaz complete'),
-      h('h1', `${minutes} minute${minutes > 1 ? 's' : ''} · ${acc}% accuracy`),
-      h('p.lead', `Streak: ${store.streak()} day${store.streak() === 1 ? '' : 's'}. ${acc >= 85 ? 'Strong session: tomorrow moves you forward.' : 'Good work. Slips today become reviews in the next few days.'}`),
-      h('div.row', h('a.btn.primary', { href: '#/' }, 'Back to Today'), h('a.btn', { href: '#/songs' }, 'Play a song'))
-    )
-  );
-  return () => {
-    alive = false;
+  onLeave(() => clearInterval(tick));
+  runAll();
+
+  async function runAll() {
+    const results = [];
+    for (let i = 0; i < plan.steps.length; i++) {
+      [...bar.children].forEach((s, k) => (s.className = k < i ? 'done' : k === i ? 'now' : ''));
+      [...labels.children].forEach((s, k) => (s.className = 'small ' + (k === i ? 'now' : k < i ? 'done' : 'muted')));
+      clear(stage);
+      const step = plan.steps[i];
+      const r = await whileHere(runStep(stage, step));
+      results.push(r?.accuracy ?? 1);
+    }
     clearInterval(tick);
-  };
+    [...bar.children].forEach((s) => (s.className = 'done'));
+    const minutes = Math.max(1, Math.round((Date.now() - t0) / 60000));
+    const acc = Math.round((results.reduce((a, b) => a + b, 0) / results.length) * 100);
+    store.logSession(minutes, plan.steps.length, acc);
+    confetti(120);
+    sfx('level');
+    game.award(40 + Math.round(acc / 5), 'riyaz done');
+    clear(stage);
+    stage.appendChild(
+      h('section.card.hero', { style: { alignItems: 'flex-start' } },
+        h('div.eyebrow', 'Riyaz complete'),
+        h('h1', `${minutes} minute${minutes > 1 ? 's' : ''} · ${acc}% accuracy`),
+        h('p.lead', `Streak: ${store.streak()} day${store.streak() === 1 ? '' : 's'}. ${acc >= 85 ? 'Strong session: tomorrow moves you forward.' : 'Good work. Slips today become reviews in the next few days.'}`),
+        h('div.row', h('a.btn.primary', { href: '#/' }, 'Back to Today'), h('a.btn', { href: '#/songs' }, 'Play a song'))
+      )
+    );
+  }
 }
 
 async function runStep(stage, step) {
