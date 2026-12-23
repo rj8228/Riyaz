@@ -11,6 +11,7 @@ import { lane, reveal } from '../core/notes.js';
 import * as log from '../core/log.js';
 import { coach } from '../core/coach.js';
 import { fixer, fixing } from '../core/fix.js';
+import { fingerHand, positions, thumbOf, placeWords } from '../core/fingers.js';
 import { midiToName, PRETTY, mod12 } from '../core/theory.js';
 import { onLeave, whileHere } from '../core/scope.js';
 import { confetti, pop, sfx } from '../core/fx.js';
@@ -87,6 +88,7 @@ function player(view, { piece, next, score, sheet, heading, probe }) {
   const c = coach();
   const fb = h('div.feedback', { 'aria-live': 'polite' });
   const tip = h('p.muted.small');
+  const moveEl = h('p.moves', { 'aria-live': 'polite' });
   const streakNow = h('b', '0'),
     streakBest = h('span'),
     streakEl = h('div.streak', streakNow, h('span', 'in a row'), streakBest),
@@ -107,6 +109,7 @@ function player(view, { piece, next, score, sheet, heading, probe }) {
     run = 0,
     fix = null,
     streak = 0,
+    hearing = false,
     calm = 0, // until then, stray notes don't count: fingers run on after we jump back
     timed = null; // the run in time, kept while a mistake in it is being fixed
   const wants = (n) => !STAGES[stage].hand || n.hand === STAGES[stage].hand;
@@ -116,8 +119,39 @@ function player(view, { piece, next, score, sheet, heading, probe }) {
   let falling = [];
   const shortest = Math.min(...score.notes.filter((n) => !n.grace).map((n) => n.dur));
   const unit = 4 / score.beatType; // quarter notes per click
-  const fall = lane(kb, () => falling, () => pos, () => prefs().names, () => (shortest <= 0.5 ? 4 : shortest <= 1 ? 5 : 8), { bar: score.beats * unit, pickup: score.pickup, moving: () => !!clock });
+  const fall = lane(kb, () => falling, () => pos, () => prefs().names, () => (shortest <= 0.5 ? 4 : shortest <= 1 ? 5 : 8), { bar: score.beats * unit, pickup: score.pickup, moving: () => !!clock, hands: () => showHands() });
   kb.lane(fall.el);
+
+  /* fingers */
+  for (const hand of hands) fingerHand(stepsOf(score.notes), hand);
+  let places = []; // { hand, from, to, keys, rest } for this stage
+  const placeAt = (hand, k) => places.find((p) => p.hand === hand && p.to >= k);
+  /** The hands themselves, over the keys: before the first note, and when a hand moves while the music waits. */
+  function showHands() {
+    if (clock || !prefs().fingers || got.length || !steps[i] || (hearing && i > 0)) return null;
+    const show = places.filter((p) => p === placeAt(p.hand, i) && (i === 0 || (p.from === i && p.moved)));
+    return show.length ? show : null;
+  }
+  /** Numbers on the keys for where each hand is now, and a word when it is about to move. */
+  function placeHands() {
+    const on = prefs().fingers;
+    const now = [...hands].map((x) => placeAt(x, i)).filter(Boolean);
+    kb.fingers(on ? now.flatMap((p) => [[p.keys, false], [p.rest, true]].flatMap(([ks, soft]) => Object.entries(ks).map(([f, m]) => ({ m, f, hand: p.hand, soft })))) : []);
+    const who = (p) => (p.hand === 'L' ? 'Left' : 'Right');
+    let words = '';
+    if (on && i === 0) words = now.map((p) => `${who(p)} hand: ${placeWords(p)}.`).join(' ');
+    else if (on)
+      for (const p of now) {
+        const then = places[places.indexOf(p) + 1];
+        if (p.moved && p.from === i) words += `${who(p)} hand moves now: ${placeWords(p)}. `;
+        else if (then?.hand === p.hand && then.moved && then.from - i <= 3 && then.from > i) words += `${who(p)} hand moves soon: ${placeWords(then)}. `;
+      }
+    moveEl.textContent = words;
+    tip.classList.toggle('hidden', !!words);
+    moveEl.classList.toggle('hidden', !words);
+    moveEl.classList.toggle('now', /now/.test(words));
+    fall.touch();
+  }
 
   const toggle = (key, name, after) => {
     const b = h('button.toggle', { type: 'button', onclick: () => (store.update((s) => (s.settings.notes[key] = !s.settings.notes[key])), draw()) }, name);
@@ -129,6 +163,7 @@ function player(view, { piece, next, score, sheet, heading, probe }) {
     toggle('staff', 'Sheet music', (on) => (sheet.el.classList.toggle('hidden', !on), on && sheet.render())),
     toggle('fall', 'Falling notes', (on) => fall.el.classList.toggle('hidden', !on)),
     toggle('lights', 'Key lights', () => light()),
+    toggle('fingers', 'Finger numbers', () => (setFingers(), placeHands())),
     toggle('names', 'Note names', (on) => kb.labels(on ? 'name' : 'none')),
     toggle('fix', 'Fix mistakes now', () => {})
   );
@@ -197,6 +232,12 @@ function player(view, { piece, next, score, sheet, heading, probe }) {
     const notes = score.notes.filter(wants);
     steps = stepsOf(notes);
     falling = notes.filter((n) => !n.grace).map((n) => ({ n, notes: n.hand === 'R' ? [n.m] : [], lh: n.hand === 'L' ? [n.m] : [], beat: n.t, beats: n.dur }));
+    setFingers();
+    places = [...hands].flatMap((hand) => {
+      const ps = positions(steps, hand);
+      return ps.map((p, k) => ({ ...p, hand, moved: k > 0 && thumbOf(p) !== thumbOf(ps[k - 1]) }));
+    });
+    hearing = false;
     i = wrong = slips = 0;
     streak = 0;
     streakNow.textContent = 0;
@@ -226,7 +267,9 @@ function player(view, { piece, next, score, sheet, heading, probe }) {
     sheet.at(steps[k]);
     if (!fix?.on) track.firstChild.style.width = (k / steps.length) * 100 + '%';
     light();
+    placeHands();
   }
+  const setFingers = () => falling.forEach((e) => (e.fingers = prefs().fingers ? { [e.n.m]: e.n.f } : null));
 
   /** The music waits for each step. */
   function wait(m, v, t, source) {
@@ -482,6 +525,7 @@ function player(view, { piece, next, score, sheet, heading, probe }) {
     begin();
     offs.forEach((f) => f());
     offs = [];
+    hearing = true;
     const my = run;
     const spq = 60 / (bpm() * unit);
     const t0 = audio.now() + 0.2;
@@ -530,7 +574,7 @@ function player(view, { piece, next, score, sheet, heading, probe }) {
   add(view, h('div.play',
     heading,
     probe ? null : h('div.play-bar', h('div.row', { style: { gap: '8px' } }, pills, challenge), h('div.row', { style: { gap: '8px' } }, extra, options)),
-    h('div.play-hud', h('div', fb, tip), streakEl),
+    h('div.play-hud', h('div', fb, moveEl, tip), streakEl),
     track, sheet.el, kb.el, c.el),
     piece.credit ? h('p.small.muted', piece.credit) : null);
   sheet.render();

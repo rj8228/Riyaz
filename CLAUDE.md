@@ -46,6 +46,10 @@ Riyaz (Hindi/Urdu for daily music practice) is an app for teaching yourself pian
 - Challenge (`settings.notes.hard`): straight to In time, no lit keys or names, tighter timing, 90% to pass, up to 120% speed. A run of 95%+ raises the speed 10%.
 - `level.js` (`#/level`): plays 8-bar openings until one is under 80%, then sets `book.from`, where the course carries on.
 
+## Fingers (v1.6)
+- `js/core/fingers.js`: `fingerHand(steps, hand)` sets `n.f` for every note. The book's printed numbers always win; the rest come from a shortest-path search (82% agreement when a third of the printed numbers are hidden). `positions()` splits a piece into hand places.
+- In `piece.js`: hands drawn over the keys before the first note and, while the music waits, when a hand moves; numbers on keys and falling notes; "moves soon / moves now" text. Toggle: `settings.notes.fingers`. MIDI can't tell which finger was used, so fingers are shown, never judged. Lessons, warm-ups and songs don't have this yet.
+
 ## Progress (v1.5)
 - `js/core/log.js` keeps the diary (`store.diary`): one record per piece per session; ten minutes without a note starts a new session. Screens call `log.hit(msFromBeat?)`, `log.slip(want, played?)` once per slip, and `log.result(pct, tempo)`.
 - `js/screens/progress.js` (`#/progress`): latest session against the one before, charts, every session, and each piece's first try and latest. Games, Jam and singing are not in the diary.

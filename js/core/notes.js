@@ -211,9 +211,10 @@ export function staff(list, { per = 4, names = true } = {}) {
  * Falling notes above a keyboard. getPos() is the beat at the "play now" line.
  * An event may carry state: { [midi]: 'hit' | 'miss' }. Options: bar (beats per bar) and
  * pickup draw bar lines; moving() is true while a clock runs, which adds the closing bars
- * that show the exact moment to press.
+ * that show the exact moment to press. An event's fingers { [midi]: 1–5 } are drawn on the
+ * note, and hands() can return places [{ hand, keys, rest }] to draw as hands over the keys.
  */
-export function lane(kb, getEvents, getPos, getNames, getSpan = null, { bar = 0, pickup = 0, moving = () => false } = {}) {
+export function lane(kb, getEvents, getPos, getNames, getSpan = null, { bar = 0, pickup = 0, moving = () => false, hands = () => null } = {}) {
   const cv = h('canvas', { 'aria-hidden': 'true' });
   const big = h('div.lane-big', { 'aria-hidden': 'true' });
   const el = h('div.lane', cv, big);
@@ -236,7 +237,7 @@ export function lane(kb, getEvents, getPos, getNames, getSpan = null, { bar = 0,
     const events = getEvents();
     const box = cv.getBoundingClientRect();
     const probe = kb.keyEl(60)?.getBoundingClientRect().left - box.left;
-    const key = [W, H, pos.toFixed(3), probe, events.length, getNames(), version, moving()].join();
+    const key = [W, H, pos.toFixed(3), probe, events.length, getNames(), version, moving(), !!hands()].join();
     if (key === last && !cv.dirty && !words.length && now - alarm > 500) return;
     last = now - alarm > 500 ? key : '';
     cv.dirty = false;
@@ -287,10 +288,36 @@ export function lane(kb, getEvents, getPos, getNames, getSpan = null, { bar = 0,
         g.beginPath();
         g.roundRect(c.x, bottom - 7, c.w, 7, 3.5);
         g.fill();
-        if (c.w > 12 && (getNames() || state === 'miss') && tall > 24) {
+        const finger = e.fingers?.[m];
+        const word = state === 'miss' ? '✕' : getNames() ? nameOf(spell(m, e.label)) : '';
+        if (c.w > 12 && tall > 24 && (word || finger)) {
+          // the finger number sits in a dot, beside the name where there is room
+          const mid = c.x + c.w / 2;
+          const wide = c.w > 44;
+          const y = bottom - 12;
           g.fillStyle = '#1a1408';
           g.font = '700 14px Inter, sans-serif';
-          g.fillText(state === 'miss' ? '✕' : nameOf(spell(m, e.label)), c.x + c.w / 2, bottom - 11);
+          if (word && (!finger || wide)) g.fillText(word, finger ? mid + 13 : mid, y);
+          else if (word && tall > 46) g.fillText(word, mid, y - 22);
+          if (finger) {
+            const x = word && wide ? mid - 10 : mid;
+            g.beginPath();
+            g.arc(x, y - 5, Math.min(10, c.w / 2), 0, Math.PI * 2);
+            g.fill();
+            g.fillStyle = '#f2eee6';
+            g.font = '700 13px Inter, sans-serif';
+            g.fillText(finger, x, y - 0.5);
+          }
+        } else if (finger && c.w > 20) {
+          // a short note: just the number, on top of it
+          const y = bottom - tall / 2;
+          g.fillStyle = '#1a1408';
+          g.beginPath();
+          g.arc(c.x + c.w / 2, y, 9, 0, Math.PI * 2);
+          g.fill();
+          g.fillStyle = '#f2eee6';
+          g.font = '700 12px Inter, sans-serif';
+          g.fillText(finger, c.x + c.w / 2, y + 4);
         }
       }
     }
@@ -320,6 +347,8 @@ export function lane(kb, getEvents, getPos, getNames, getSpan = null, { bar = 0,
       g.fillRect(s.x + s.w - half, Y - 3, half, 7);
     }
 
+    for (const p of hands() || []) drawHand(g, p, col, W, H);
+
     for (const w of words) {
       const c = col(w.m);
       if (!c) continue;
@@ -345,6 +374,47 @@ export function lane(kb, getEvents, getPos, getNames, getSpan = null, { bar = 0,
       g.fillText(w.text, x, y);
       g.globalAlpha = 1;
     }
+  }
+  /** A hand seen from above, each numbered fingertip on its key. */
+  function drawHand(g, { hand, keys, rest }, col, W, H) {
+    const tips = [1, 2, 3, 4, 5].map((f) => ({ f, soft: keys[f] == null, c: col(keys[f] ?? rest[f]) })).filter((t) => t.c);
+    if (!tips.length) return;
+    const at = (t) => t.c.x + t.c.w / 2;
+    const [lo, hi] = [Math.min(...tips.map(at)), Math.max(...tips.map(at))];
+    const mid = (lo + hi) / 2;
+    const thick = Math.max(14, Math.min(34, tips[0].c.w * 0.5));
+    const tipY = H - thick / 2 - 4;
+    const palmY = Math.max(26, H - Math.max(110, (hi - lo) * 0.42));
+    const half = Math.max(thick, (hi - lo) * 0.3);
+    const tone = hand === 'L' ? teal : saffron;
+    g.lineCap = 'round';
+    g.globalAlpha = 0.88;
+    g.strokeStyle = g.fillStyle = '#39332b';
+    g.beginPath();
+    g.roundRect(mid - half - thick / 2, palmY - 60, half * 2 + thick, 60 + thick * 0.7, thick);
+    g.fill();
+    for (const t of tips) {
+      const side = hi > lo ? (at(t) - mid) / ((hi - lo) / 2) : 0;
+      g.lineWidth = t.f === 1 ? thick * 1.1 : thick;
+      g.beginPath();
+      g.moveTo(mid + side * half, palmY + (t.f === 1 ? -14 : 0));
+      g.quadraticCurveTo(mid + side * (half + (hi - lo) * 0.17), (palmY + tipY) / 2, at(t), tipY);
+      g.stroke();
+    }
+    for (const t of tips) {
+      g.globalAlpha = t.soft ? 0.55 : 1;
+      g.fillStyle = tone;
+      g.beginPath();
+      g.arc(at(t), tipY, thick / 2, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = '#1a1408';
+      g.font = `700 ${Math.round(thick * 0.55)}px Inter, sans-serif`;
+      g.fillText(t.f, at(t), tipY + thick * 0.2);
+    }
+    g.globalAlpha = 1;
+    g.fillStyle = text;
+    g.font = '600 14px Inter, sans-serif';
+    g.fillText(hand === 'L' ? 'Left hand' : 'Right hand', Math.max(40, Math.min(W - 40, mid)), Math.max(18, palmY - 8));
   }
   return {
     el,
