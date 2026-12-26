@@ -19,7 +19,7 @@ export function render(view) {
   const all = log.sessions();
   const now = all.at(-1),
     before = all.at(-2);
-  add(view, h('div', h('div.eyebrow', 'Progress'), h('h1', 'How you are improving'), h('p.lead', now ? `Latest session: ${when(now.at)}${before ? `, compared with ${when(before.at)}` : ''}.` : 'Play a lesson, a song or a piece from the course, and it is saved here.')));
+  add(view, h('div', h('div.eyebrow', 'Progress'), h('h1', 'How you are improving'), h('p.lead', now ? `Latest session: ${when(now.at)}${before ? `, compared with ${when(before.at)}` : ''}.` : 'Nothing has been played in this browser yet. Every browser keeps its own progress, so practise in the same one each time. To bring progress over, download a backup in the other browser and restore it here in Settings.')));
   if (!now) return;
 
   const tile = (name, value, get, { up = true, unit = '', near = 1 } = {}) => {

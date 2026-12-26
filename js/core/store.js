@@ -62,10 +62,11 @@ export function reset() {
 }
 
 /** A date n days from today as YYYY-MM-DD, in the user's own time zone. */
+const dateOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const day = (n = 0) => {
   const d = new Date();
   d.setDate(d.getDate() + n);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return dateOf(d);
 };
 export const today = () => day();
 
@@ -81,15 +82,34 @@ export function logSession(minutes, steps, accuracy) {
     }
   });
 }
+/**
+ * Minutes practised on each day: date → minutes. Daily sessions and the diary can cover the
+ * same playing, so a day takes the larger of the two. Fewer than ten notes is not practice.
+ */
+function practised() {
+  const add = (o, d, n) => ((o[d] = (o[d] || 0) + n), o);
+  const days = state.sessions.reduce((o, x) => add(o, x.date, x.minutes), {});
+  const notes = {},
+    mins = {};
+  for (const r of state.diary) {
+    const d = dateOf(new Date(r.s));
+    add(notes, d, r.right + r.slips);
+    add(mins, d, r.secs / 60);
+  }
+  for (const d in mins) if (notes[d] >= 10) days[d] = Math.max(days[d] || 0, mins[d]);
+  return days;
+}
 export function minutesThisMonth() {
   const m = today().slice(0, 7);
-  return state.sessions.filter((x) => x.date.startsWith(m)).reduce((a, x) => a + x.minutes, 0);
+  return Math.round(Object.entries(practised()).reduce((a, [d, n]) => a + (d.startsWith(m) ? n : 0), 0));
 }
+/** Days in a row with practice, up to today, or up to yesterday if today has none yet. */
 export function streak() {
+  const days = practised();
+  let n = 0;
+  for (let k = days[day()] ? 0 : -1; days[day(k)]; k--) n++;
   const s = state.streak;
-  if (!s.last) return 0;
-  const y = day(-1);
-  return s.last === today() || s.last === y ? s.count : 0;
+  return Math.max(n, s.last === today() || s.last === day(-1) ? s.count : 0);
 }
 
 // Spaced repetition (Leitner boxes: 1, 2, 4, 8, 16 days)

@@ -53,6 +53,7 @@ Riyaz (Hindi/Urdu for daily music practice) is an app for teaching yourself pian
 ## Progress (v1.5)
 - `js/core/log.js` keeps the diary (`store.diary`): one record per piece per session; ten minutes without a note starts a new session. Screens call `log.hit(msFromBeat?)`, `log.slip(want, played?)` once per slip, and `log.result(pct, tempo)`.
 - `js/screens/progress.js` (`#/progress`): latest session against the one before, charts, every session, and each piece's first try and latest. Games, Jam and singing are not in the diary.
+- The day streak and monthly minutes (`store.js`) count both daily sessions and the diary.
 - Data lives in localStorage of one browser. The window Claude opens on Raj's Mac is a separate browser profile from Raj's own Chrome, so their data differ; move it with Download backup and Restore.
 - The app never slows a piece below 70% by itself (`SLOWEST` in `piece.js`): Raj finds slower too slow. The − button still can.
 
